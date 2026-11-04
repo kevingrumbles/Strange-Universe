@@ -24,19 +24,16 @@ namespace Strange_Universe.Game.NavSystem
             if (Owner == null) return;
 
             float hyperspaceSpeed = Owner.ShipType.Flight.MaxSpeed * HyperspaceSpeedFactor;
-            if (Owner.Velocity.LengthSquared() > hyperspaceSpeed * hyperspaceSpeed)
+            if (Owner.Speed > hyperspaceSpeed)
             {
                 Complete();
                 return;
             }
 
-            // Starts at the engine's thrust, then the speed compounds on itself until the threshold is reached.
-            float acceleration = Owner.ShipType.Flight.ThrustForce + Owner.Speed * CompoundRate;
-
             // Accelerate along the facing the ship aligned to. (Following the current velocity instead would send a
             // ship with leftover drift off sideways or even backwards.) Velocity is changed directly to bypass the
             // MaxSpeed soft cap: the jump drive overrides normal thrust limits.
-            Owner.Velocity += Owner.Forward * acceleration * deltaTime;
+            Owner.Velocity += Owner.Forward * (Owner.ShipType.Flight.ThrustForce + Owner.Speed * CompoundRate) * deltaTime;
         }
     }
 }
