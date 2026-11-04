@@ -271,11 +271,12 @@ public class GalaxyMapRenderer
                 DrawRing(pos, NodeRadius + 4, 1, HoverColor * 0.9f);
 
             // Filled node circle
+            Color ownerColor = node.Discovered && universe.FactionRegistry.OwnerOf(node.SystemId) is { } owner ? new Color(owner.MapColor.R, owner.MapColor.G, owner.MapColor.B) : NodeColor;
             Color nodeCol = isCurrent  ? CurrentColor
                           : isSelected ? SelectedColor
                           : isHovered  ? HoverColor
-                          : isReachable ? NodeColor
-                          : node.Discovered ? NodeColor * 0.6f
+                          : isReachable ? ownerColor
+                          : node.Discovered ? ownerColor * 0.6f
                           : UndiscoveredC;
 
             int r = isCurrent ? NodeRadius + 3 : NodeRadius;
@@ -295,9 +296,12 @@ public class GalaxyMapRenderer
             bool isCurrent = node.SystemId == currentId;
             Color col      = isCurrent ? CurrentLabelC : LabelColor;
 
-            _sb.DrawString(_font, node.DisplayName,
-                new Vector2(pos.X + LabelOffsetX, pos.Y + LabelOffsetY),
-                col, 0f, Vector2.Zero, LabelScale, SpriteEffects.None, 0f);
+            var labelPos = new Vector2(pos.X + LabelOffsetX, pos.Y + LabelOffsetY);
+            _sb.DrawString(_font, node.DisplayName, labelPos, col, 0f, Vector2.Zero, LabelScale, SpriteEffects.None, 0f);
+
+            if (universe.FactionRegistry.OwnerOf(node.SystemId) is { } owner)
+                _sb.DrawString(_font, owner.Name, labelPos + new Vector2(0f, _font.MeasureString(node.DisplayName).Y * LabelScale),
+                    new Color(owner.MapColor.R, owner.MapColor.G, owner.MapColor.B) * 0.8f, 0f, Vector2.Zero, LabelScale * 0.8f, SpriteEffects.None, 0f);
         }
     }
 

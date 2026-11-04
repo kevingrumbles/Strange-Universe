@@ -90,6 +90,34 @@ public class Universe : IDisposable
     [JsonIgnore]
     public GalaxyGraph Galaxy => _galaxy ??= new GalaxyGraph(_starSystemNodes);
 
+    private List<Faction> _factions = new();
+    private FactionRegistry _factionRegistry;
+
+    /// <summary>The factions of the universe, saved with it.</summary>
+    public List<Faction> Factions
+    {
+        get => _factions;
+        set { _factions = value ?? new(); _factionRegistry = null; }
+    }
+
+    /// <summary>Who owns which system, over <see cref="Factions"/>.</summary>
+    [JsonIgnore]
+    public FactionRegistry FactionRegistry => _factionRegistry ??= new FactionRegistry(_factions);
+
+    /// <summary>
+    /// Every universe has the Imperium of Man, with Sol as its home. It is made here when there is none: for a new universe and for a save made before factions.
+    /// </summary>
+    private void EnsureImperium()
+    {
+        var sol = StarSystemNodes.FirstOrDefault(n => n.IsHome);
+        if (Factions.Count == 0 && sol != null)
+        {
+            Factions.Add(Faction.Imperium(sol.SystemId));
+            _factionRegistry = null;
+        }
+        FactionRegistry.RemoveUnknownSystems(Galaxy);
+    }
+
     public const int NebulaPoolSize = 6;
 
     /// <summary>Texture id of nebula <paramref name="index"/> in the pool of the universe with <paramref name="seed"/>.</summary>
@@ -353,6 +381,7 @@ public class Universe : IDisposable
         _assets = assets;
 
         StarSystemNode start = ResolveStartNode();
+        EnsureImperium();
         _nebulaWanted = assets != null && !Settings.PauseNebulaGeneration;
         _nebulaStartIndex = _nebulaWanted ? StarSystemGenerator.NebulaIndexFor(start.SystemId, NebulaPoolSize) : -1;
         _shipPreloadPending = assets != null;

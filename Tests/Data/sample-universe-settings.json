@@ -28,6 +28,22 @@
       }
     },
     "Seed": "37a2d42a-b4f7-476c-95c8-1215b2f225a2",
+    "Factions": [
+      {
+        "FactionId": "imperium_of_man",
+        "Name": "The Imperium of Man",
+        "MapColor": {
+          "R": 176,
+          "G": 140,
+          "B": 50,
+          "A": 255
+        },
+        "HomeSystemId": "37a2d42a-b4f7-476c-95c8-1215b2f225a2_Sol",
+        "OwnedSystemIds": [
+          "37a2d42a-b4f7-476c-95c8-1215b2f225a2_Sol"
+        ]
+      }
+    ],
     "StarSystemNodes": [
       {
         "SystemId": "37a2d42a-b4f7-476c-95c8-1215b2f225a2_Sol",
