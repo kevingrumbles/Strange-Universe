@@ -5,8 +5,7 @@ namespace Strange_Universe.Game.NavSystem
 {
     /// <summary>
     /// Second stage of a jump, scripted rather than flown: the jump drive accelerates the ship along its facing,
-    /// ignoring the normal speed limit, until it is beyond the system edge and at hyperspace speed. Completes there. A ship that is already beyond the edge
-    /// keeps accelerating until it reaches that speed, so it never leaves without the speed-up.
+    /// ignoring the normal speed limit, until it reaches hyperspace speed. Completes there, wherever the ship is.
     /// </summary>
     public class JumpDriveTask : NavTask
     {
@@ -24,11 +23,8 @@ namespace Strange_Universe.Game.NavSystem
         {
             if (Owner == null) return;
 
-            float distanceFromCenter = Owner.Position.Length();
-            float systemRadius = World?.SystemRadius ?? 50000f;
-
             float hyperspaceSpeed = Owner.ShipType.Flight.MaxSpeed * HyperspaceSpeedFactor;
-            if (distanceFromCenter > systemRadius && Owner.Velocity.LengthSquared() > hyperspaceSpeed * hyperspaceSpeed)
+            if (Owner.Velocity.LengthSquared() > hyperspaceSpeed * hyperspaceSpeed)
             {
                 Complete();
                 return;

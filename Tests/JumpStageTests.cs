@@ -51,10 +51,9 @@ public class JumpStageTests
     // -- JumpDriveTask (scripted) -------------------------------------------
 
     [Fact]
-    public void Drive_AcceleratesAlongTheFacing_UntilBeyondTheSystemEdge()
+    public void Drive_AcceleratesAlongTheFacing_UntilItReachesHyperspaceSpeed()
     {
         using var sim = new NavSim();
-        float radius = sim.System.SystemRadius;
         sim.Place(new Vector2(sim.System.MandevilleRadius + 500f, 0));
         sim.Ship.Rotation = 0f; // facing outward (+X)
         var drive = sim.Start(new JumpDriveTask(sim.Ship));
@@ -62,8 +61,7 @@ public class JumpStageTests
         sim.Run(60f, () => drive.Status == NavTaskStatus.Complete);
 
         Assert.Equal(NavTaskStatus.Complete, drive.Status);
-        Assert.True(sim.Ship.Position.Length() > radius);
-        Assert.True(sim.Ship.Speed > sim.Ship.ShipType.Flight.MaxSpeed * 2f, "hyperspace speed is well above normal");
+        Assert.True(sim.Ship.Speed > sim.Ship.ShipType.Flight.MaxSpeed * JumpDriveTask.HyperspaceSpeedFactor, "hyperspace speed is far above normal");
         Assert.False(sim.Ship.Remove, "removing an NPC is the whole jump's decision, not the drive's");
         Assert.Equal(0f, sim.Ship.Velocity.Y, 3); // straight along the facing
     }
