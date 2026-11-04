@@ -10,11 +10,11 @@ namespace Strange_Universe.Game.NavSystem
     /// </summary>
     public class JumpDriveTask : NavTask
     {
-        /// <summary>Growth factor of the drive's acceleration over the length of the jump.</summary>
-        public const float AccelerationGrowthRate = 1.5f;
+        /// <summary>How fast the speed compounds each second at the end of the jump: the speed grows by this fraction of itself, scaled by how far along the jump the ship is.</summary>
+        public const float CompoundRate = 2.5f;
 
         /// <summary>The jump is made at this multiple of the ship's normal top speed.</summary>
-        public const float HyperspaceSpeedFactor = 8f;
+        public const float HyperspaceSpeedFactor = 50f;
 
         public JumpDriveTask(Ship owner) : base(owner)
         {
@@ -34,13 +34,11 @@ namespace Strange_Universe.Game.NavSystem
                 return;
             }
 
-            // Exponential acceleration: starts at the engine's thrust and grows the farther along the jump the ship is. Beyond the system edge there is no
-            // distance left to measure it by, so it grows with the speed already reached instead, and a ship that starts out there still speeds up smoothly.
+            // Starts at the engine's thrust, then the speed compounds: the farther along the jump the ship is, the more of its existing speed it gains each
+            // second. Beyond the system edge the progress stays at 1, so a ship that starts out there still speeds up smoothly.
             float mandevilleRadius = World?.MandevilleRadius ?? 5000f;
-            float progress = distanceFromCenter > systemRadius
-                ? Math.Min(1f, Owner.Speed / hyperspaceSpeed)
-                : Math.Max(0f, (distanceFromCenter - mandevilleRadius) / (systemRadius - mandevilleRadius));
-            float acceleration = Owner.ShipType.Flight.ThrustForce * (float)Math.Pow(AccelerationGrowthRate, progress * 10f);
+            float progress = Math.Clamp((distanceFromCenter - mandevilleRadius) / (systemRadius - mandevilleRadius), 0f, 1f);
+            float acceleration = Owner.ShipType.Flight.ThrustForce + Owner.Speed * CompoundRate * progress;
 
             // Accelerate along the facing the ship aligned to. (Following the current velocity instead would send a
             // ship with leftover drift off sideways or even backwards.) Velocity is changed directly to bypass the
