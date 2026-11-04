@@ -10,7 +10,7 @@ namespace Strange_Universe.Game.NavSystem
     /// </summary>
     public class JumpDriveTask : NavTask
     {
-        /// <summary>How fast the speed compounds each second at the end of the jump: the speed grows by this fraction of itself, scaled by how far along the jump the ship is.</summary>
+        /// <summary>How fast the speed compounds: each second the ship gains this multiple of its current speed.</summary>
         public const float CompoundRate = 2.5f;
 
         /// <summary>The jump is made at this multiple of the ship's normal top speed.</summary>
@@ -34,11 +34,8 @@ namespace Strange_Universe.Game.NavSystem
                 return;
             }
 
-            // Starts at the engine's thrust, then the speed compounds: the farther along the jump the ship is, the more of its existing speed it gains each
-            // second. Beyond the system edge the progress stays at 1, so a ship that starts out there still speeds up smoothly.
-            float mandevilleRadius = World?.MandevilleRadius ?? 5000f;
-            float progress = Math.Clamp((distanceFromCenter - mandevilleRadius) / (systemRadius - mandevilleRadius), 0f, 1f);
-            float acceleration = Owner.ShipType.Flight.ThrustForce + Owner.Speed * CompoundRate * progress;
+            // Starts at the engine's thrust, then the speed compounds on itself until the threshold is reached.
+            float acceleration = Owner.ShipType.Flight.ThrustForce + Owner.Speed * CompoundRate;
 
             // Accelerate along the facing the ship aligned to. (Following the current velocity instead would send a
             // ship with leftover drift off sideways or even backwards.) Velocity is changed directly to bypass the
