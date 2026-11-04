@@ -302,61 +302,48 @@ public class GalaxyMapRenderer
         }
     }
 
+    private readonly Dictionary<string, int> _starportCounts = new();
+
+    /// <summary>The number of planets with a spaceport in <paramref name="node"/>'s system. Worked out from the system's generation, once per system.</summary>
+    private int StarportCount(StarSystemNode node)
+    {
+        if (!_starportCounts.TryGetValue(node.SystemId, out int count))
+            _starportCounts[node.SystemId] = count = StarSystemGenerator.Generate(node, Universe.NebulaPoolSize).Planets.Count(p => p.Spaceport != null);
+        return count;
+    }
+
+    /// <summary>The selected system's name, faction and number of starports, in the bottom left. What a system holds is hidden until it is discovered.</summary>
     private void DrawJumpTargetHint(Universe universe, int screenW, int screenH)
     {
-        if (universe.JumpRoute.Count == 0)
+        var selected = universe.Galaxy.FindById(universe.SelectedJumpTargetSystemId);
+        var muted = new Color(100, 130, 160);
+
+        string[] lines;
+        Color[] colors;
+        if (selected == null)
         {
-            // No route selected
-            string line1 = "JUMP TARGET";
-            string line2 = "None";
-
-            Vector2 sz1 = _font.MeasureString(line1);
-            Vector2 sz2 = _font.MeasureString(line2);
-            float totalH = sz1.Y + 4 + sz2.Y;
-            float y = screenH - PanelPadding - totalH - 12;
-            float x = _panelX + 16;
-
-            _sb.DrawString(_font, line1, new Vector2(x, y), new Color(100, 130, 160));
-            _sb.DrawString(_font, line2, new Vector2(x, y + sz1.Y + 4), new Color(80, 90, 100));
-            DrawFactionLine(universe, x, y - sz2.Y - 4);
+            lines = new[] { "No system selected" };
+            colors = new[] { new Color(80, 90, 100) };
         }
         else
         {
-            // Show route information
-            string line1 = $"JUMP ROUTE ({universe.JumpRoute.Count} systems)";
-
-            // Show first system name
-            var firstNode = universe.Galaxy.FindById(universe.JumpRoute[0]);
-
-
-
-            string line2 = $"Next: {firstNode.DisplayName}";
-
-            Vector2 sz1 = _font.MeasureString(line1);
-            Vector2 sz2 = _font.MeasureString(line2);
-            float totalH = sz1.Y + 4 + sz2.Y;
-            float y = screenH - PanelPadding - totalH - 12;
-            float x = _panelX + 16;
-
-            _sb.DrawString(_font, line1, new Vector2(x, y), new Color(100, 130, 160));
-            _sb.DrawString(_font, line2, new Vector2(x, y + sz1.Y + 4), SelectedColor);
-            DrawFactionLine(universe, x, y - sz2.Y - 4);
-
-            // Draw Clear Route button
-            DrawClearRouteButton(screenW, screenH);
+            var owner = universe.FactionRegistry.OwnerOf(selected.SystemId);
+            lines = new[]
+            {
+                selected.DisplayName,
+                !selected.Discovered ? "Faction: Unknown" : $"Faction: {owner?.Name ?? "Independent"}",
+                !selected.Discovered ? "Starports: Unknown" : $"Starports: {StarportCount(selected)}",
+            };
+            colors = new[] { SelectedColor, owner != null && selected.Discovered ? new Color(owner.MapColor.R, owner.MapColor.G, owner.MapColor.B) : muted, muted };
         }
-    }
 
-    /// <summary>The owner of the selected system, above the jump text at (<paramref name="x"/>, <paramref name="y"/>); nothing when no system is selected.</summary>
-    private void DrawFactionLine(Universe universe, float x, float y)
-    {
-        var selected = universe.Galaxy.FindById(universe.SelectedJumpTargetSystemId);
-        if (selected == null) return;
+        float lineHeight = _font.MeasureString("A").Y + 4;
+        float y = screenH - PanelPadding - lineHeight * lines.Length - 8;
+        for (int i = 0; i < lines.Length; i++)
+            _sb.DrawString(_font, lines[i], new Vector2(_panelX + 16, y + i * lineHeight), colors[i]);
 
-        var owner = universe.FactionRegistry.OwnerOf(selected.SystemId);
-        string text = !selected.Discovered ? "Faction: Unknown" : $"Faction: {owner?.Name ?? "Independent"}";
-        Color color = owner != null && selected.Discovered ? new Color(owner.MapColor.R, owner.MapColor.G, owner.MapColor.B) : new Color(100, 130, 160);
-        _sb.DrawString(_font, text, new Vector2(x, y), color);
+        if (universe.JumpRoute.Count > 0)
+            DrawClearRouteButton(screenW, screenH);
     }
 
     private void DrawClearRouteButton(int screenW, int screenH)
