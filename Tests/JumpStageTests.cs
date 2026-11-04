@@ -68,6 +68,22 @@ public class JumpStageTests
         Assert.Equal(0f, sim.Ship.Velocity.Y, 3); // straight along the facing
     }
 
+    [Fact]
+    public void Drive_FromBeyondTheSystemEdge_StillAcceleratesToHyperspaceSpeed()
+    {
+        using var sim = new NavSim();
+        sim.Place(new Vector2(sim.System.SystemRadius * 1.5f, 0));
+        sim.Ship.Rotation = 0f;
+        var drive = sim.Start(new JumpDriveTask(sim.Ship));
+
+        sim.Run(1f);
+        Assert.Equal(NavTaskStatus.Running, drive.Status); // beyond the edge, but not yet at speed
+
+        sim.Run(60f, () => drive.Status == NavTaskStatus.Complete);
+        Assert.Equal(NavTaskStatus.Complete, drive.Status);
+        Assert.True(sim.Ship.Speed > sim.Ship.ShipType.Flight.MaxSpeed * JumpDriveTask.HyperspaceSpeedFactor);
+    }
+
     // -- ArrivalTask (scripted) ---------------------------------------------
 
     [Theory]
