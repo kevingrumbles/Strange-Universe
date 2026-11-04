@@ -253,7 +253,7 @@ public class NavigatorTests
     public void Tasks_StartInTheirFirstPhase()
     {
         var ship = Ship();
-        Assert.Equal(JumpTask.Phase.MoveToMandeville, new JumpTask(ship).CurrentPhase);
+        Assert.Equal(JumpTask.Phase.MoveToClearSpace, new JumpTask(ship).CurrentPhase);
         Assert.Equal(DockTask.Phase.Approach, new DockTask(ship, Vector2.Zero).CurrentPhase);
         Assert.Equal(GuardTask.Phase.Approach, new GuardTask(ship, Vector2.Zero).CurrentPhase);
     }

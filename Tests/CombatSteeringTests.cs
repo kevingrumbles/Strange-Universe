@@ -145,7 +145,7 @@ public class CombatSteeringTests
         sim.Ship.Navigator.Update(NavSim.Dt);
 
         sim.Ship.ApplyDamage(Shot(attacker));
-        sim.RunSystem(1f);
+        sim.RunSystem(0.2f); // still preparing to jump, which can be interrupted
         var alert = (AlertTask)sim.Ship.Navigator.ActiveTask;
         Assert.Equal(AlertTask.Phase.Flee, alert.CurrentPhase);
 

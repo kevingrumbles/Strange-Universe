@@ -36,6 +36,9 @@ public class GravityWell
     /// </summary>
     public float Strength { get; private set; }
 
+    /// <summary>True when <paramref name="position"/> is inside the well's radius. Unlike the force, this does not depend on gravity being switched on.</summary>
+    public bool Contains(Vector2 position) => Vector2.DistanceSquared(Center, position) <= Radius * Radius;
+
     public GravityWell(Vector2 center, float radius, float strength)
     {
         Center = center;

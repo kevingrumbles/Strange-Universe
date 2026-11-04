@@ -302,7 +302,7 @@ public class NavBehaviorTests
     // -- Jump (pre-jump phases) ---------------------------------------------
 
     private static readonly JumpTask.Phase[] PreJumpOrder =
-        { JumpTask.Phase.MoveToMandeville, JumpTask.Phase.Decelerate, JumpTask.Phase.AlignForJump, JumpTask.Phase.Jump };
+        { JumpTask.Phase.MoveToClearSpace, JumpTask.Phase.Decelerate, JumpTask.Phase.AlignForJump, JumpTask.Phase.Jump };
 
     [Theory]
     // Velocities are multiples of the ship's top speed, so the cases keep their meaning when the ship is retuned.

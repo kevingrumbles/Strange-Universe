@@ -119,18 +119,19 @@ public class Player : Ship
     {
         if (HasActiveNavTask || StarSystem == null) return;
 
-        if (input.Jump && StarSystem.Universe.JumpRoute?.Count > 0 && CanJump())
-        {
-            if (CurrentFuelLevel > 0)
-            {
-                EnqueueNavTask(new JumpTask(this,StarSystem.GalaxyPosition, StarSystem.Universe.JumpRoute.FirstOrDefault()));
-            }
-            else
-            {
-                StarSystem.Universe.Post("Insufficient fuel for jump!");
-            }
-        }
+        if (!input.Jump) return;
+
+        if (CanInitiateJump())
+            EnqueueNavTask(new JumpTask(this, StarSystem.GalaxyPosition, StarSystem.Universe.JumpRoute.First()));
+        else if (StarSystem.Universe.JumpRoute?.Count > 0 && CanJump() && !HasFuelForJump)
+            StarSystem.Universe.Post("Insufficient fuel for jump!");
     }
+
+    private bool HasFuelForJump => CurrentFuelLevel > 0;
+
+    /// <summary>A jump starts only with a route plotted, fuel for it, and the ship outside the asteroid belt and clear of every gravity well.</summary>
+    public bool CanInitiateJump() =>
+        StarSystem != null && StarSystem.Universe.JumpRoute?.Count > 0 && HasFuelForJump && CanJump();
 
     // -- Docking (L) ---------------------------------------------------------------
     // L with no spaceport targeted targets the nearest one in the system. L with one targeted starts the docking process:

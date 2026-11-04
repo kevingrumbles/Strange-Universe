@@ -30,15 +30,15 @@ public class JumpStageTests
         });
 
         Assert.Equal(NavTaskStatus.Complete, prepare.Status);
-        Assert.Equal(new[] { PrepareJumpTask.Phase.MoveToMandeville, PrepareJumpTask.Phase.Decelerate, PrepareJumpTask.Phase.AlignForJump }, phases);
-        Assert.True(sim.Ship.Position.Length() > sim.System.MandevilleRadius, "must be beyond the Mandeville radius");
+        Assert.Equal(new[] { PrepareJumpTask.Phase.MoveToClearSpace, PrepareJumpTask.Phase.Decelerate, PrepareJumpTask.Phase.AlignForJump }, phases);
+        Assert.True(sim.Ship.CanJump(), "must be outside the asteroid belt and clear of gravity");
         Assert.True(sim.Ship.Speed <= PrepareJumpTask.SafeJumpSpeed + 1f, $"speed {sim.Ship.Speed:F0}");
         var outward = Vector2.Normalize(sim.Ship.Position);
         Assert.True(Vector2.Dot(outward, sim.Ship.Forward) > 0.99f, "must face away from the center");
     }
 
     [Theory]
-    [InlineData(PrepareJumpTask.Phase.MoveToMandeville)]
+    [InlineData(PrepareJumpTask.Phase.MoveToClearSpace)]
     [InlineData(PrepareJumpTask.Phase.Decelerate)]
     [InlineData(PrepareJumpTask.Phase.AlignForJump)]
     public void Prepare_CanStartInAnyPhase(PrepareJumpTask.Phase phase)
@@ -85,7 +85,7 @@ public class JumpStageTests
     // -- ArrivalTask (scripted) ---------------------------------------------
 
     [Theory]
-    [InlineData(JumpTask.Phase.MoveToMandeville)]
+    [InlineData(JumpTask.Phase.MoveToClearSpace)]
     [InlineData(JumpTask.Phase.Decelerate)]
     [InlineData(JumpTask.Phase.AlignForJump)]
     [InlineData(JumpTask.Phase.Jump)]

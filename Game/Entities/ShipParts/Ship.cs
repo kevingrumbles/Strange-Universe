@@ -124,7 +124,6 @@ public abstract class Ship : WorldBody
     [JsonIgnore] public float CurrentShieldPercentage => Durability.ShieldPercentage;
     [JsonIgnore] public float CurrentFuelPercentage => Durability.FuelPercentage;
     [JsonIgnore] public float MaxAcceleration => Mass > 0f ? ShipType.Flight.ThrustForce / Mass : 0f;
-    [JsonIgnore] public float MandevilleRadius => StarSystem == null ? 0f : StarSystem.MandevilleRadius;
     [JsonIgnore] public float DistanceFromSystemCenter => DistanceTo(Vector2.Zero);
 
     protected Ship(string name, ShipStats shipType) : this()
@@ -339,9 +338,14 @@ public abstract class Ship : WorldBody
         return distance - velocityTowardPosition * lookAheadTime <= dangerRadius;
     }
 
-    /// <summary>Returns true if the ship is outside the Mandeville radius and free of gravity (can jump).</summary>
-    public bool CanJump() => !IsInsideMandevilleRadius() && CurrentGravity == Vector2.Zero;
+    /// <summary>True when the ship is where a jump can start: outside the asteroid belt and clear of every gravity well.</summary>
+    public bool CanJump() => !IsInsideAsteroidBelt() && !IsInsideGravityWell();
 
-    /// <summary>Returns true if the ship is inside the Mandeville radius.</summary>
-    public bool IsInsideMandevilleRadius() => DistanceFromSystemCenter < MandevilleRadius;
+    /// <summary>True when the ship is inside the gravity well of a star or planet. Checked by position, so it holds even while gravity's pull is switched off.</summary>
+    public bool IsInsideGravityWell() => StarSystem?.Spatial.IsInsideGravityWell(Position) ?? false;
+
+    /// <summary>True when the ship is between the inner and outer edge of the system's asteroid belt (a system with no asteroids has no belt).</summary>
+    public bool IsInsideAsteroidBelt() =>
+        StarSystem is { AsteroidCount: > 0 } system
+        && DistanceFromSystemCenter >= system.AsteroidBeltInnerRadius && DistanceFromSystemCenter <= system.AsteroidBeltOuterRadius;
 }

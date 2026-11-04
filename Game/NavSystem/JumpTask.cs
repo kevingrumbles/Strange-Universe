@@ -22,8 +22,8 @@ namespace Strange_Universe.Game.NavSystem
         /// <summary>Where the jump is, across all stages.</summary>
         public enum Phase
         {
-            /// <summary>Fly out from the system center until the ship is beyond the Mandeville radius and clear of gravity.</summary>
-            MoveToMandeville,
+            /// <summary>Fly out from the system center until the ship is outside the asteroid belt and clear of gravity.</summary>
+            MoveToClearSpace,
 
             /// <summary>Slow to a safe speed for the jump.</summary>
             Decelerate,
@@ -45,7 +45,7 @@ namespace Strange_Universe.Game.NavSystem
         {
             _targetSystemId = targetSystemId;
             _originGalaxyPosition = originGalaxyPosition;
-            _stage = CreateStage(startPhase ?? Phase.MoveToMandeville);
+            _stage = CreateStage(startPhase ?? Phase.MoveToClearSpace);
         }
 
         /// <summary>Only the autopilot stage can be suspended; the drive and the arrival move the ship by script.</summary>
@@ -58,18 +58,18 @@ namespace Strange_Universe.Game.NavSystem
         {
             PrepareJumpTask prepare => prepare.CurrentPhase switch
             {
-                PrepareJumpTask.Phase.MoveToMandeville => Phase.MoveToMandeville,
+                PrepareJumpTask.Phase.MoveToClearSpace => Phase.MoveToClearSpace,
                 PrepareJumpTask.Phase.Decelerate => Phase.Decelerate,
                 _ => Phase.AlignForJump,
             },
             JumpDriveTask => Phase.Jump,
             ArrivalTask arrival => arrival.CurrentPhase == ArrivalTask.Phase.Translate ? Phase.SystemTranslation : Phase.ArriveInSystem,
-            _ => Phase.MoveToMandeville,
+            _ => Phase.MoveToClearSpace,
         };
 
         private NavTask CreateStage(Phase phase) => phase switch
         {
-            Phase.MoveToMandeville => new PrepareJumpTask(Owner, PrepareJumpTask.Phase.MoveToMandeville),
+            Phase.MoveToClearSpace => new PrepareJumpTask(Owner, PrepareJumpTask.Phase.MoveToClearSpace),
             Phase.Decelerate => new PrepareJumpTask(Owner, PrepareJumpTask.Phase.Decelerate),
             Phase.AlignForJump => new PrepareJumpTask(Owner, PrepareJumpTask.Phase.AlignForJump),
             Phase.Jump => new JumpDriveTask(Owner),

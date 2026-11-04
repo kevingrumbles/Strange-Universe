@@ -1,6 +1,7 @@
 using Microsoft.Xna.Framework;
 using Strange_Universe.Game.Components;
 using System;
+using System.Linq;
 
 namespace Strange_Universe.Game.Entities;
 
@@ -18,6 +19,10 @@ public class SystemSpatialQueries
         _system = system;
         _random = random ?? new Random();
     }
+
+    /// <summary>True when <paramref name="position"/> is inside the gravity well of any star or planet.</summary>
+    public bool IsInsideGravityWell(Vector2 position) =>
+        _system.Stars.Any(star => star.GravityWell.Contains(position)) || _system.Planets.Any(planet => planet.GravityWell.Contains(position));
 
     /// <summary>
     /// Calculates the total gravitational force at a given location by summing

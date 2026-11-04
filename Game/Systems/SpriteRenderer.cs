@@ -810,9 +810,9 @@ public class SpriteRenderer
                 string displayName = targetNode.DisplayName;
 
                 // Set text color based on gravity well status
-                Color textColor = universe.Player.CanJump()
+                Color textColor = universe.Player.CanInitiateJump()
                     ? new Color(220, 220, 220)  // Bright when jump available
-                    : new Color(80, 80, 80);    // Grey when in gravity well
+                    : new Color(80, 80, 80);    // Grey when a jump cannot start now
 
                 // Draw system name centered
                 Vector2 nameSize = _font.MeasureString(displayName) * FontScale;

@@ -4,15 +4,15 @@ using Strange_Universe.Game.Entities.ShipParts;
 namespace Strange_Universe.Game.NavSystem
 {
     /// <summary>
-    /// First stage of a jump, flown by the autopilot (<see cref="Steering"/>): get out beyond the Mandeville
-    /// radius, slow down, and turn to face away from the system center. Completes when the ship is ready to jump.
+    /// First stage of a jump, flown by the autopilot (<see cref="Steering"/>): get out of the asteroid belt and gravity wells,
+    /// slow down, and turn to face away from the system center. Completes when the ship is ready to jump.
     /// </summary>
     public class PrepareJumpTask : NavTask
     {
         public enum Phase
         {
-            /// <summary>Fly straight out from the system center until the ship is beyond the Mandeville radius and clear of gravity.</summary>
-            MoveToMandeville,
+            /// <summary>Fly straight out from the system center until the ship is outside the asteroid belt and clear of gravity.</summary>
+            MoveToClearSpace,
 
             /// <summary>Slow to a safe speed for the jump.</summary>
             Decelerate,
@@ -27,7 +27,7 @@ namespace Strange_Universe.Game.NavSystem
         /// <summary>Alignment tolerance before the jump, tighter than normal flight (about 3 degrees).</summary>
         public const float AlignmentTolerance = 0.05f;
 
-        public PrepareJumpTask(Ship owner, Phase startPhase = Phase.MoveToMandeville) : base(owner)
+        public PrepareJumpTask(Ship owner, Phase startPhase = Phase.MoveToClearSpace) : base(owner)
         {
             CurrentPhase = startPhase;
         }
@@ -40,7 +40,7 @@ namespace Strange_Universe.Game.NavSystem
 
             switch (CurrentPhase)
             {
-                case Phase.MoveToMandeville:
+                case Phase.MoveToClearSpace:
                     if (Owner.CanJump())
                     {
                         CurrentPhase = Phase.Decelerate;
