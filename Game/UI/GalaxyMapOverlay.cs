@@ -21,6 +21,9 @@ public class GalaxyMapOverlay
     /// <summary>The SystemId the mouse is currently hovering over (null if none).</summary>
     private string _hoveredSystemId;
 
+    /// <summary>The system whose details are shown, chosen by clicking it (null if none). Unlike the route, it can be any system.</summary>
+    private string _selectedSystemId;
+
     /// <summary>Whether the map is currently visible.  While true, gameplay is paused.</summary>
     public bool IsOpen { get; private set; }
 
@@ -44,6 +47,7 @@ public class GalaxyMapOverlay
     {
         IsOpen = true;
         _hoveredSystemId = null;
+        _selectedSystemId = null;
         _prevKeys  = Keyboard.GetState();
         _prevMouse = Mouse.GetState();
     }
@@ -108,7 +112,8 @@ public class GalaxyMapOverlay
     }
 
     /// <summary>
-    /// Updates the hover state and builds a multi-system route in <c>universe.JumpRoute</c>: a click on a reachable system adds it, a right click clears the route.
+    /// Updates the hover state, the selected system and the multi-system route in <c>universe.JumpRoute</c>: a click selects any system, a shift click also adds it to
+    /// the route when it can be reached from the end of the route, and a right click clears the route.
     /// Uses last frame's node positions (<see cref="_nodePositions"/>) for hit testing.
     /// </summary>
     private void UpdateRoute(Universe universe, MouseState mouse)
@@ -120,13 +125,11 @@ public class GalaxyMapOverlay
         string lastRouteSystem = universe.JumpRoute.Count > 0 ? universe.JumpRoute[^1] : currentId;
         var reachable = universe.Galaxy.FindById(lastRouteSystem)?.SystemConnectionIds ?? new HashSet<string>();
 
-        // Hover: the closest reachable node within the hit radius (not the current system, not one already in the route)
+        // Hover: the closest node within the hit radius, whatever its distance
         _hoveredSystemId = null;
         float closest = float.MaxValue;
         foreach (var (id, screenPos) in _nodePositions)
         {
-            if (id == currentId || universe.JumpRoute.Contains(id) || !reachable.Contains(id)) continue;
-
             float dist = Vector2.Distance(mousePos, screenPos);
             if (dist <= HitRadius && dist < closest)
             {
@@ -135,9 +138,15 @@ public class GalaxyMapOverlay
             }
         }
 
-        // Left button released over a hovered node: add it to the route
+        // Left button released over a node: select it, and with shift held try to add it to the route
         if (_prevMouse.LeftButton == ButtonState.Pressed && mouse.LeftButton == ButtonState.Released && _hoveredSystemId != null)
-            universe.JumpRoute.Add(_hoveredSystemId);
+        {
+            _selectedSystemId = _hoveredSystemId;
+
+            bool shift = Keyboard.GetState().IsKeyDown(Keys.LeftShift) || Keyboard.GetState().IsKeyDown(Keys.RightShift);
+            if (shift && _selectedSystemId != currentId && !universe.JumpRoute.Contains(_selectedSystemId) && reachable.Contains(_selectedSystemId))
+                universe.JumpRoute.Add(_selectedSystemId);
+        }
 
         // Right click anywhere: clear the whole route
         if (_prevMouse.RightButton == ButtonState.Pressed && mouse.RightButton == ButtonState.Released)
@@ -151,7 +160,7 @@ public class GalaxyMapOverlay
     public void Draw(Universe universe, int screenW, int screenH)
     {
         _nodePositions = _renderer.Draw(universe, screenW, screenH,
-                                        _hoveredSystemId, _totalSeconds);
+                                        _hoveredSystemId, _selectedSystemId, _totalSeconds);
     }
 
     public void Dispose() 

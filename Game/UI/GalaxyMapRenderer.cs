@@ -68,6 +68,7 @@ public class GalaxyMapRenderer
         Universe universe,
         int screenW, int screenH,
         string hoveredId,
+        string selectedId,
         double totalSeconds)
     {
         ComputeLayout(universe, screenW, screenH);
@@ -78,9 +79,9 @@ public class GalaxyMapRenderer
         var positions = ComputeNodeScreenPositions(universe);
         DrawConnections(universe, positions);
         DrawRouteLines(universe, positions);  // Draw route before nodes so it appears behind
-        DrawNodes(universe, positions, hoveredId, totalSeconds);
+        DrawNodes(universe, positions, hoveredId, selectedId, totalSeconds);
         DrawLabels(universe, positions);
-        DrawJumpTargetHint(universe, screenW, screenH);
+        DrawJumpTargetHint(universe, selectedId, screenW, screenH);
         DrawCloseButton(screenW, screenH);
 
         return positions;
@@ -232,10 +233,10 @@ public class GalaxyMapRenderer
     private void DrawNodes(Universe universe,
                            Dictionary<string, Vector2> positions,
                            string hoveredId,
+                           string selectedId,
                            double totalSeconds)
     {
         string currentId  = universe.Player.CurrentStarSystemID;
-        string selectedId = universe.SelectedJumpTargetSystemId;
         var    connections = universe.ActiveStarSystem.SystemConnectionIds;
 
         // Get the last system in the route to determine which systems are reachable next
@@ -313,9 +314,9 @@ public class GalaxyMapRenderer
     }
 
     /// <summary>The selected system's name, faction and number of starports, in the bottom left. What a system holds is hidden until it is discovered.</summary>
-    private void DrawJumpTargetHint(Universe universe, int screenW, int screenH)
+    private void DrawJumpTargetHint(Universe universe, string selectedId, int screenW, int screenH)
     {
-        var selected = universe.Galaxy.FindById(universe.SelectedJumpTargetSystemId);
+        var selected = universe.Galaxy.FindById(selectedId);
         var muted = new Color(100, 130, 160);
 
         string[] lines;
