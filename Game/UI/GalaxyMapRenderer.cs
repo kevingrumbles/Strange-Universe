@@ -296,12 +296,9 @@ public class GalaxyMapRenderer
             bool isCurrent = node.SystemId == currentId;
             Color col      = isCurrent ? CurrentLabelC : LabelColor;
 
-            var labelPos = new Vector2(pos.X + LabelOffsetX, pos.Y + LabelOffsetY);
-            _sb.DrawString(_font, node.DisplayName, labelPos, col, 0f, Vector2.Zero, LabelScale, SpriteEffects.None, 0f);
-
-            if (universe.FactionRegistry.OwnerOf(node.SystemId) is { } owner)
-                _sb.DrawString(_font, owner.Name, labelPos + new Vector2(0f, _font.MeasureString(node.DisplayName).Y * LabelScale),
-                    new Color(owner.MapColor.R, owner.MapColor.G, owner.MapColor.B) * 0.8f, 0f, Vector2.Zero, LabelScale * 0.8f, SpriteEffects.None, 0f);
+            _sb.DrawString(_font, node.DisplayName,
+                new Vector2(pos.X + LabelOffsetX, pos.Y + LabelOffsetY),
+                col, 0f, Vector2.Zero, LabelScale, SpriteEffects.None, 0f);
         }
     }
 
@@ -321,6 +318,7 @@ public class GalaxyMapRenderer
 
             _sb.DrawString(_font, line1, new Vector2(x, y), new Color(100, 130, 160));
             _sb.DrawString(_font, line2, new Vector2(x, y + sz1.Y + 4), new Color(80, 90, 100));
+            DrawFactionLine(universe, x, y - sz2.Y - 4);
         }
         else
         {
@@ -342,10 +340,23 @@ public class GalaxyMapRenderer
 
             _sb.DrawString(_font, line1, new Vector2(x, y), new Color(100, 130, 160));
             _sb.DrawString(_font, line2, new Vector2(x, y + sz1.Y + 4), SelectedColor);
+            DrawFactionLine(universe, x, y - sz2.Y - 4);
 
             // Draw Clear Route button
             DrawClearRouteButton(screenW, screenH);
         }
+    }
+
+    /// <summary>The owner of the selected system, above the jump text at (<paramref name="x"/>, <paramref name="y"/>); nothing when no system is selected.</summary>
+    private void DrawFactionLine(Universe universe, float x, float y)
+    {
+        var selected = universe.Galaxy.FindById(universe.SelectedJumpTargetSystemId);
+        if (selected == null) return;
+
+        var owner = universe.FactionRegistry.OwnerOf(selected.SystemId);
+        string text = !selected.Discovered ? "Faction: Unknown" : $"Faction: {owner?.Name ?? "Independent"}";
+        Color color = owner != null && selected.Discovered ? new Color(owner.MapColor.R, owner.MapColor.G, owner.MapColor.B) : new Color(100, 130, 160);
+        _sb.DrawString(_font, text, new Vector2(x, y), color);
     }
 
     private void DrawClearRouteButton(int screenW, int screenH)
