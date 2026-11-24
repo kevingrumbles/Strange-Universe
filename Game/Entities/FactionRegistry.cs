@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -12,19 +11,16 @@ public class FactionRegistry
 {
     private readonly Dictionary<string, Faction> _owners = new();
 
+    private readonly List<Faction> _factions;
+
     public FactionRegistry(List<Faction> factions)
     {
-        Factions = factions ?? throw new ArgumentNullException(nameof(factions));
-        foreach (var faction in Factions)
+        _factions = factions;
+        foreach (var faction in factions)
             foreach (string systemId in faction.OwnedSystemIds.ToList())
                 if (!_owners.TryAdd(systemId, faction))
                     faction.OwnedSystemIds.Remove(systemId);
     }
-
-    /// <summary>The underlying (persisted) faction list.</summary>
-    public List<Faction> Factions { get; }
-
-    public Faction FindById(string factionId) => Factions.FirstOrDefault(f => f.FactionId == factionId);
 
     /// <summary>The faction that owns <paramref name="systemId"/>; null for an independent system.</summary>
     public Faction OwnerOf(string systemId) => systemId != null && _owners.TryGetValue(systemId, out var owner) ? owner : null;
@@ -32,9 +28,6 @@ public class FactionRegistry
     /// <summary>Gives <paramref name="systemId"/> to <paramref name="faction"/>, taking it from its previous owner.</summary>
     public void Claim(Faction faction, string systemId)
     {
-        ArgumentNullException.ThrowIfNull(faction);
-        ArgumentNullException.ThrowIfNull(systemId);
-
         OwnerOf(systemId)?.OwnedSystemIds.Remove(systemId);
         faction.OwnedSystemIds.Add(systemId);
         _owners[systemId] = faction;
@@ -43,7 +36,7 @@ public class FactionRegistry
     /// <summary>Drops owned systems that are not in <paramref name="galaxy"/>.</summary>
     public void RemoveUnknownSystems(GalaxyGraph galaxy)
     {
-        foreach (var faction in Factions)
+        foreach (var faction in _factions)
             foreach (string systemId in faction.OwnedSystemIds.Where(id => galaxy.FindById(id) == null).ToList())
             {
                 faction.OwnedSystemIds.Remove(systemId);

@@ -1,8 +1,6 @@
 using Strange_Universe.Game.Entities;
 using System;
-using System.Collections.Generic;
 using System.Linq;
-using Strange_Universe.Game.Components;
 using Strange_Universe.Game.Components.ShipComponents;
 using Strange_Universe.Game.Entities.ShipParts;
 using Strange_Universe.Game.NavSystem;
@@ -12,8 +10,7 @@ namespace Strange_Universe.Game.EventSystem;
 /// <summary>
 /// Makes things happen in the universe. There is one per universe (<see cref="Universe.EventController"/>); each public method runs a whole event and
 /// does its own randomising: <see cref="ShipSpawnEvent"/> when a system is entered, <see cref="RandomSystemEvent"/> now and then while in it and
-/// <see cref="StarSystemSpawnEvent"/> when a star system is created. Every roll is truly random: one common generator, not seeded from the universe, so no
-/// two sessions play out alike. Each event gets its own generator drawn from that stream, which it passes on to the world for anything random.
+/// <see cref="StarSystemSpawnEvent"/> when a star system is created. Every roll is truly random: one generator, not seeded, so no two sessions play out alike.
 /// </summary>
 public class EventController
 {
@@ -33,40 +30,28 @@ public class EventController
     private readonly Universe _universe;
     private readonly Random _random = new();
 
-    public EventController(Universe universe)
-    {
-        _universe = universe ?? throw new ArgumentNullException(nameof(universe));
-    }
+    public EventController(Universe universe) => _universe = universe;
 
-    /// <summary>A generator for the next event, drawn from the controller's common stream.</summary>
-    private Random NextEventRandom() => new(_random.Next());
-
-    /// <summary>Share of ship spawns (percent) taken by the NPC test event: always 100 in test mode, otherwise <c>NpcTestProbability</c> (0).</summary>
-    private double CurrentNpcTestProbability => _universe.Settings.TestMode ? 100 : NpcTestProbability;
-
-    /// <summary>
-    /// Spawns the ships of a system the player has just entered: an NPC test, a defended system or a scouted one.
-    /// </summary>
+    /// <summary>Spawns the ships of a system the player has just entered: an NPC test, a defended system or a scouted one.</summary>
     public void ShipSpawnEvent(StarSystem system)
     {
-        ArgumentNullException.ThrowIfNull(system);
-
         // The NPC test event comes first, so it takes its share of the rolls before the others. In test mode that
         // share is everything: every system spawn is the test event.
+        double npcTestProbability = _universe.Settings.TestMode ? 100 : NpcTestProbability;
         int roll = (int)(_random.NextDouble() * 100);
-        if (roll < CurrentNpcTestProbability)
+        if (roll < npcTestProbability)
         {
             SpawnNpcTest(system);
         }
         else if (roll < DefendedProbability)
         {
             _universe.Post($"A Defended System has been discovered! {roll}/{DefendedProbability}");
-            SpawnDefended(system, NextEventRandom());
+            SpawnDefended(system);
         }
         else if (roll < ScoutedProbability)
         {
             _universe.Post($"A Scouted System has been discovered! {roll}/{ScoutedProbability}");
-            SpawnScouted(system, NextEventRandom());
+            SpawnPatrol(system);
         }
     }
 
@@ -79,11 +64,10 @@ public class EventController
     /// </summary>
     public bool RandomSystemEvent(StarSystem system, float secondsSinceLastEvent)
     {
-        ArgumentNullException.ThrowIfNull(system);
         if (_random.NextDouble() >= RandomEventChance(secondsSinceLastEvent))
             return false;
 
-        MerchantMission(system, NextEventRandom());
+        SpawnMerchant(system);
         return true;
     }
 
@@ -96,7 +80,6 @@ public class EventController
     /// </summary>
     public void StarSystemSpawnEvent(StarSystemNode node)
     {
-        ArgumentNullException.ThrowIfNull(node);
         var registry = _universe.FactionRegistry;
         var neighbourOwners = node.SystemConnectionIds.Select(registry.OwnerOf).Where(faction => faction != null).ToList();
         if (neighbourOwners.Count == 0) return;
@@ -106,57 +89,52 @@ public class EventController
             registry.Claim(faction, node.SystemId);
     }
 
-    // -- The events -----------------------------------------------------------------
+    // -- The ships ------------------------------------------------------------------
 
     /// <summary>One of each kind of ship, each patrolling between all the planets, to try things on.</summary>
-    public static void SpawnNpcTest(StarSystem world)
+    private static void SpawnNpcTest(StarSystem system)
     {
-        var patrolPoints = world.Planets.Select(planet => planet.Position).ToList();
+        var patrolPoints = system.Planets.Select(planet => planet.Position).ToList();
         foreach (var shipType in ShipStats.BuiltIn())
         {
-            var npc = new Nonplayer(npcId: $"Npc_test_{shipType.ShipTypeName}_{world.Npcs.Count + 1}", shipType: shipType, jumpSpawn: true, npcName: $"Testing {shipType.ShipTypeName}");
+            var npc = new Nonplayer(npcId: $"Npc_test_{shipType.ShipTypeName}_{system.Npcs.Count + 1}", shipType: shipType, jumpSpawn: true, npcName: $"Testing {shipType.ShipTypeName}");
             npc.EnqueueNavTask(new PatrolTask(npc, patrolPoints));
-            world.AddNpc(npc);
+            system.AddNpc(npc);
         }
     }
 
     /// <summary>A guard orbiting every planet, and five patrols.</summary>
-    public static void SpawnDefended(StarSystem world, Random random)
+    private void SpawnDefended(StarSystem system)
     {
-        foreach (var planet in world.Planets)
+        foreach (var planet in system.Planets)
         {
-            var guard = new Nonplayer(npcId: $"Npc_defender_{world.Npcs.Count + 1}", shipType: new Frigate(), jumpSpawn: false, npcName: "Defending Frigate");
+            var guard = new Nonplayer(npcId: $"Npc_defender_{system.Npcs.Count + 1}", shipType: new Frigate(), jumpSpawn: false, npcName: "Defending Frigate");
             guard.EnqueueNavTask(new GuardTask(guard, planet.Position, planet.Radius * 2));
-            world.AddNpc(guard);
+            system.AddNpc(guard);
         }
         for (int i = 0; i < 5; i++)
-            SpawnPatrol(world, random);
+            SpawnPatrol(system);
     }
 
-    /// <summary>One patrol.</summary>
-    public static void SpawnScouted(StarSystem world, Random random) => SpawnPatrol(world, random);
+    /// <summary>An interceptor arriving by jump that patrols three to five random points outside the asteroid belt.</summary>
+    private void SpawnPatrol(StarSystem system)
+    {
+        var npc = new Nonplayer(npcId: $"Npc_patroler_{system.Npcs.Count + 1}", shipType: new Interceptor(), jumpSpawn: true, npcName: "Patrolling Interceptor");
+        var patrolPoints = Enumerable.Range(0, _random.Next(3, 6)).Select(_ => system.Spatial.GetRandomSafeLocationOutsideAsteroidBelt(_random)).ToList();
+        npc.EnqueueNavTask(new PatrolTask(npc, patrolPoints));
+        system.AddNpc(npc);
+    }
 
     /// <summary>A merchant that arrives, docks at a planet and leaves again. Does nothing in a system with no planets.</summary>
-    public static void MerchantMission(StarSystem world, Random random)
+    private void SpawnMerchant(StarSystem system)
     {
-        if (world.Planets.Count == 0)
-            return;
+        if (system.Planets.Count == 0) return;
 
-        ShipStats cargoShip = random.Next(3) switch { 0 => new Hauler(), 1 => new Courier(), _ => new Freighter() };
-        var merchant = new Nonplayer(npcId: $"Npc_merchant_{world.Npcs.Count + 1}", shipType: cargoShip, jumpSpawn: true, npcName: $"Merchant {cargoShip.ShipTypeName}");
-        merchant.EnqueueNavTask(new DockTask(merchant, world.Planets[random.Next(0, world.Planets.Count)].Position));
+        ShipStats cargoShip = _random.Next(3) switch { 0 => new Hauler(), 1 => new Courier(), _ => new Freighter() };
+        var merchant = new Nonplayer(npcId: $"Npc_merchant_{system.Npcs.Count + 1}", shipType: cargoShip, jumpSpawn: true, npcName: $"Merchant {cargoShip.ShipTypeName}");
+        merchant.EnqueueNavTask(new DockTask(merchant, system.Planets[_random.Next(system.Planets.Count)].Position));
         merchant.EnqueueNavTask(new JumpTask(merchant));
-        world.AddNpc(merchant);
-        world.Universe.Post("A merchant ship has arrived in the system. It is looking for a place to dock and trade.");
-    }
-
-    /// <summary>An interceptor arriving by jump that patrols three to five random points outside the asteroid belt. The count is rolled once, before the points.</summary>
-    private static void SpawnPatrol(StarSystem world, Random random)
-    {
-        var npc = new Nonplayer(npcId: $"Npc_patroler_{world.Npcs.Count + 1}", shipType: new Interceptor(), jumpSpawn: true, npcName: "Patrolling Interceptor");
-        int pointCount = random.Next(3, 6);
-        var patrolPoints = Enumerable.Range(0, pointCount).Select(_ => world.Spatial.GetRandomSafeLocationOutsideAsteroidBelt(random)).ToList();
-        npc.EnqueueNavTask(new PatrolTask(npc, patrolPoints));
-        world.AddNpc(npc);
+        system.AddNpc(merchant);
+        _universe.Post("A merchant ship has arrived in the system. It is looking for a place to dock and trade.");
     }
 }

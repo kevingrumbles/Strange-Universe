@@ -272,7 +272,7 @@ public class GalaxyMapRenderer
                 DrawRing(pos, NodeRadius + 4, 1, HoverColor * 0.9f);
 
             // Filled node circle
-            Color ownerColor = node.Discovered && universe.FactionRegistry.OwnerOf(node.SystemId) is { } owner ? new Color(owner.MapColor.R, owner.MapColor.G, owner.MapColor.B) : NodeColor;
+            Color ownerColor = node.Discovered && universe.FactionRegistry.OwnerOf(node.SystemId) is { } owner ? ToColor(owner.MapColor) : NodeColor;
             Color nodeCol = isCurrent  ? CurrentColor
                           : isSelected ? SelectedColor
                           : isHovered  ? HoverColor
@@ -302,6 +302,8 @@ public class GalaxyMapRenderer
                 col, 0f, Vector2.Zero, LabelScale, SpriteEffects.None, 0f);
         }
     }
+
+    private static Color ToColor(Strange_Universe.Game.Helpers.Rgba color) => new(color.R, color.G, color.B);
 
     private readonly Dictionary<string, int> _starportCounts = new();
 
@@ -335,7 +337,7 @@ public class GalaxyMapRenderer
                 !selected.Discovered ? "Faction: Unknown" : $"Faction: {owner?.Name ?? "Independent"}",
                 !selected.Discovered ? "Starports: Unknown" : $"Starports: {StarportCount(selected)}",
             };
-            colors = new[] { SelectedColor, owner != null && selected.Discovered ? new Color(owner.MapColor.R, owner.MapColor.G, owner.MapColor.B) : muted, muted };
+            colors = new[] { SelectedColor, owner != null && selected.Discovered ? ToColor(owner.MapColor) : muted, muted };
         }
 
         float lineHeight = _font.MeasureString("A").Y + 4;
