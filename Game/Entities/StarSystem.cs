@@ -52,7 +52,9 @@ public class StarSystem
     /// <summary>The generated parameters this system was built from.</summary>
     [JsonIgnore] public StarSystemLayout Layout { get; }
 
-    private readonly EventController _eventController;
+    private bool _shipsSpawned;
+    private float _secondsSinceRandomEvent;
+    private float _randomEventCheckTimer;
     private readonly CollisionSystem _collision;
     private readonly ProjectileCollisionSystem _projectileCollision = new();
 
@@ -74,7 +76,6 @@ public class StarSystem
         BackgroundStars = new List<BackgroundStar>(layout.BackgroundStars);
         NebulaId = Universe.NebulaPoolId(universe.Seed, layout.NebulaIndex);
 
-        _eventController = new EventController(this);
         Spatial = new SystemSpatialQueries(this, random);
     }
 
@@ -121,6 +122,24 @@ public class StarSystem
         return nearest;
     }
 
+    /// <summary>The events of a system: its ships spawn on the first update, then once a second the chance of a random event is rolled, which grows with the time since the last.</summary>
+    private void UpdateEvents(float deltaTime)
+    {
+        if (!_shipsSpawned)
+        {
+            _shipsSpawned = true;
+            Universe.EventController.ShipSpawnEvent(this);
+        }
+
+        _secondsSinceRandomEvent += deltaTime;
+        _randomEventCheckTimer += deltaTime;
+        if (_randomEventCheckTimer < 1f) return;
+
+        _randomEventCheckTimer -= 1f;
+        if (Universe.EventController.RandomSystemEvent(this, _secondsSinceRandomEvent))
+            _secondsSinceRandomEvent = 0f;
+    }
+
     public void Update(float deltaTime, InputState input)
     {
         ActivePlayer.Update(deltaTime, input);
@@ -134,7 +153,7 @@ public class StarSystem
         // Remove NPCs that have left the system (e.g., merchants after jumping)
         Npcs.RemoveAll(npc => npc.Remove);
 
-        _eventController.Update(deltaTime);
+        UpdateEvents(deltaTime);
 
         UpdateStarOrbits(deltaTime);
         foreach (var asteroid in Asteroids)

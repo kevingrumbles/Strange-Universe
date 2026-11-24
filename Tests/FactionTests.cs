@@ -19,14 +19,16 @@ public class FactionTests
     private static string SolId(Universe universe) => universe.StarSystemNodes.Single(n => n.IsHome).SystemId;
 
     [Fact]
-    public void ANewUniverse_HasOnlyTheImperium_WhichOwnsSol()
+    public void ANewUniverse_HasOnlyTheImperium_WhichOwnsSolAndMayHaveGrownIntoItsNeighbours()
     {
         var universe = NewUniverse();
 
         var imperium = Assert.Single(universe.Factions);
         Assert.Equal("The Imperium of Man", imperium.Name);
         Assert.Equal(SolId(universe), imperium.HomeSystemId);
-        Assert.Equal(new[] { SolId(universe) }, imperium.OwnedSystemIds);
+        Assert.Contains(SolId(universe), imperium.OwnedSystemIds);
+        var neighbours = universe.StarSystemNodes.Single(n => n.IsHome).SystemConnectionIds;
+        Assert.All(imperium.OwnedSystemIds.Where(id => id != SolId(universe)), id => Assert.Contains(id, neighbours));
         Assert.Same(imperium, universe.FactionRegistry.OwnerOf(SolId(universe)));
     }
 
@@ -90,7 +92,8 @@ public class FactionTests
 
         universe.Generate(null);
 
-        Assert.Equal(new[] { sol }, universe.Factions[0].OwnedSystemIds);
+        Assert.Contains(sol, universe.Factions[0].OwnedSystemIds);
+        Assert.DoesNotContain("a system that is not there", universe.Factions[0].OwnedSystemIds);
         Assert.Empty(second.OwnedSystemIds);
         Assert.Same(universe.Factions[0], universe.FactionRegistry.OwnerOf(sol));
     }

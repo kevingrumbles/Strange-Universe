@@ -6,6 +6,7 @@ using Strange_Universe.Game.NavSystem;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Strange_Universe.Game.EventSystem;
 using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
@@ -50,7 +51,10 @@ public class Universe : IDisposable
         if (!node.Discovered)
         {
             node.Discovered = true;
+            int known = StarSystemNodes.Count;
             Galaxy.GenerateConnections(node, system.SystemConnectionCount, Seed);
+            foreach (var created in StarSystemNodes.Skip(known).ToList())
+                EventController.StarSystemSpawnEvent(created);
         }
 
         system.AttachAssets();
@@ -89,6 +93,11 @@ public class Universe : IDisposable
     /// <summary>Indexed view over <see cref="StarSystemNodes"/> with connection generation.</summary>
     [JsonIgnore]
     public GalaxyGraph Galaxy => _galaxy ??= new GalaxyGraph(_starSystemNodes);
+
+    private EventController _eventController;
+
+    /// <summary>Runs the universe's events: ships spawning in a system, random events in it and the creation of star systems.</summary>
+    [JsonIgnore] public EventController EventController => _eventController ??= new EventController(this);
 
     private List<Faction> _factions = new();
     private FactionRegistry _factionRegistry;
