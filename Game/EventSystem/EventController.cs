@@ -12,8 +12,9 @@ namespace Strange_Universe.Game.EventSystem;
 /// <summary>
 /// Makes things happen in the universe. There is one per universe (<see cref="Universe.EventController"/>); each public method runs a whole event and
 /// does its own randomising: <see cref="ShipSpawnEvent"/> when a system is entered, <see cref="RandomSystemEvent"/> now and then while in it and
-/// <see cref="StarSystemSpawnEvent"/> when a star system is created. Every roll comes from a generator seeded by the system or node, so the same system
-/// or node always plays out the same way. Each event gets its own generator drawn from that stream, which it passes on to the world for anything random.
+/// <see cref="StarSystemSpawnEvent"/> when a star system is created. Every roll comes from one common generator, seeded with the universe's seed, so what
+/// happens depends on the order things happen in, not on which system or node it happens in. Each event gets its own generator drawn from that stream,
+/// which it passes on to the world for anything random.
 /// </summary>
 public class EventController
 {
@@ -31,41 +32,30 @@ public class EventController
     public const double FactionGrowthScale = 10;
 
     private readonly Universe _universe;
-    private readonly Dictionary<string, Random> _systemRandoms = new();
+    private readonly Random _random;
 
     public EventController(Universe universe)
     {
         _universe = universe ?? throw new ArgumentNullException(nameof(universe));
+        _random = new Random(ProceduralHelpers.SeedHash($"{universe.Seed}:Events"));
     }
 
-    /// <summary>The generator for events in <paramref name="system"/>, seeded by the system.</summary>
-    private Random RandomFor(StarSystem system)
-    {
-        if (!_systemRandoms.TryGetValue(system.SystemId, out var random))
-            _systemRandoms[system.SystemId] = random = NewSystemRandom(system);
-        return random;
-    }
-
-    private static Random NewSystemRandom(StarSystem system) => new(ProceduralHelpers.SeedHash($"{system.SystemId}:Events"));
-
-    /// <summary>A generator for the next event in <paramref name="system"/>, drawn from the system's own seeded stream.</summary>
-    private Random NextEventRandom(StarSystem system) => new(RandomFor(system).Next());
+    /// <summary>A generator for the next event, drawn from the controller's common stream.</summary>
+    private Random NextEventRandom() => new(_random.Next());
 
     /// <summary>Share of ship spawns (percent) taken by the NPC test event: always 100 in test mode, otherwise <c>NpcTestProbability</c> (0).</summary>
     private double CurrentNpcTestProbability => _universe.Settings.TestMode ? 100 : NpcTestProbability;
 
     /// <summary>
-    /// Spawns the ships of a system the player has just entered: an NPC test, a defended system or a scouted one. Restarts the system's random stream,
-    /// so a system always plays out the same way each time it is entered.
+    /// Spawns the ships of a system the player has just entered: an NPC test, a defended system or a scouted one.
     /// </summary>
     public void ShipSpawnEvent(StarSystem system)
     {
         ArgumentNullException.ThrowIfNull(system);
-        _systemRandoms[system.SystemId] = NewSystemRandom(system);
 
         // The NPC test event comes first, so it takes its share of the rolls before the others. In test mode that
         // share is everything: every system spawn is the test event.
-        int roll = (int)(RandomFor(system).NextDouble() * 100);
+        int roll = (int)(_random.NextDouble() * 100);
         if (roll < CurrentNpcTestProbability)
         {
             SpawnNpcTest(system);
@@ -73,12 +63,12 @@ public class EventController
         else if (roll < DefendedProbability)
         {
             _universe.Post($"A Defended System has been discovered! {roll}/{DefendedProbability}");
-            SpawnDefended(system, NextEventRandom(system));
+            SpawnDefended(system, NextEventRandom());
         }
         else if (roll < ScoutedProbability)
         {
             _universe.Post($"A Scouted System has been discovered! {roll}/{ScoutedProbability}");
-            SpawnScouted(system, NextEventRandom(system));
+            SpawnScouted(system, NextEventRandom());
         }
     }
 
@@ -92,10 +82,10 @@ public class EventController
     public bool RandomSystemEvent(StarSystem system, float secondsSinceLastEvent)
     {
         ArgumentNullException.ThrowIfNull(system);
-        if (RandomFor(system).NextDouble() >= RandomEventChance(secondsSinceLastEvent))
+        if (_random.NextDouble() >= RandomEventChance(secondsSinceLastEvent))
             return false;
 
-        MerchantMission(system, NextEventRandom(system));
+        MerchantMission(system, NextEventRandom());
         return true;
     }
 
@@ -113,9 +103,8 @@ public class EventController
         var neighbourOwners = node.SystemConnectionIds.Select(registry.OwnerOf).Where(faction => faction != null).ToList();
         if (neighbourOwners.Count == 0) return;
 
-        var random = new Random(ProceduralHelpers.SeedHash($"{node.SystemId}:StarSystemSpawn"));
-        var faction = neighbourOwners[random.Next(neighbourOwners.Count)];
-        if (random.NextDouble() < FactionGrowthChanceFor(faction.OwnedSystemIds.Count))
+        var faction = neighbourOwners[_random.Next(neighbourOwners.Count)];
+        if (_random.NextDouble() < FactionGrowthChanceFor(faction.OwnedSystemIds.Count))
             registry.Claim(faction, node.SystemId);
     }
 

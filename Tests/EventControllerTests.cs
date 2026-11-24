@@ -41,21 +41,14 @@ public class EventControllerTests
     // -- ShipSpawnEvent ----------------------------------------------------
 
     [Fact]
-    public void ShipSpawnEvent_SpawnsTheSameShips_EachTimeASystemIsEntered()
+    public void ShipSpawnEvent_SpawnsShips()
     {
         using var sim = new NavSim();
-        var events = sim.Universe.EventController;
         int before = sim.System.Npcs.Count;
 
-        events.ShipSpawnEvent(sim.System);
-        var first = sim.System.Npcs.Skip(before).Select(npc => npc.Name).ToList();
-        sim.System.Npcs.RemoveRange(before, sim.System.Npcs.Count - before);
+        sim.Universe.EventController.ShipSpawnEvent(sim.System);
 
-        events.ShipSpawnEvent(sim.System);
-        var second = sim.System.Npcs.Skip(before).Select(npc => npc.Name).ToList();
-
-        Assert.NotEmpty(first);
-        Assert.Equal(first, second);
+        Assert.True(sim.System.Npcs.Count > before);
     }
 
     // -- StarSystemSpawnEvent ----------------------------------------------
@@ -104,21 +97,24 @@ public class EventControllerTests
     }
 
     [Fact]
-    public void ANewSystemsOutcome_IsTheSameForTheSameNode()
+    public void TwoUniversesWithTheSameSeed_MakeTheSameRollsInTheSameOrder()
     {
-        bool Joins()
+        List<bool> Outcomes()
         {
-            var universe = NewUniverse();
-            var sol = universe.StarSystemNodes.Single(n => n.IsHome);
-            var node = new StarSystemNode { SystemId = "the-new-system", SystemConnectionIds = { sol.SystemId } };
-            universe.Factions[0].OwnedSystemIds.RemoveWhere(id => id != sol.SystemId); // the same starting size every time
-            universe.Factions = universe.Factions;
-
-            universe.EventController.StarSystemSpawnEvent(node);
-            return universe.FactionRegistry.OwnerOf("the-new-system") != null;
+            var universe = new Universe("Test", "a-fixed-seed");
+            universe.Generate(null);
+            var imperium = universe.Factions[0];
+            var outcomes = new List<bool>();
+            for (int i = 0; i < 20; i++)
+            {
+                var node = new StarSystemNode { SystemId = $"new_{i}", SystemConnectionIds = { imperium.HomeSystemId } };
+                universe.EventController.StarSystemSpawnEvent(node);
+                outcomes.Add(universe.FactionRegistry.OwnerOf(node.SystemId) != null);
+            }
+            return outcomes;
         }
 
-        Assert.Equal(Joins(), Joins());
+        Assert.Equal(Outcomes(), Outcomes());
     }
 
     [Fact]
