@@ -10,7 +10,7 @@ namespace Strange_Universe.Game.NavSystem
     public class JumpDriveTask : NavTask
     {
         /// <summary>How fast the speed compounds: each second the ship gains this multiple of its current speed.</summary>
-        public const float CompoundRate = 2.5f;
+        public const float CompoundRate = 1.5f;
 
         /// <summary>The jump is made at this multiple of the ship's normal top speed.</summary>
         public const float HyperspaceSpeedFactor = 50f;

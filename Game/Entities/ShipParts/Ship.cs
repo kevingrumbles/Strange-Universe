@@ -347,5 +347,5 @@ public abstract class Ship : WorldBody
     /// <summary>True when the ship is between the inner and outer edge of the system's asteroid belt (a system with no asteroids has no belt).</summary>
     public bool IsInsideAsteroidBelt() =>
         StarSystem is { AsteroidCount: > 0 } system
-        && DistanceFromSystemCenter >= system.AsteroidBeltInnerRadius && DistanceFromSystemCenter <= system.AsteroidBeltOuterRadius;
+        && DistanceFromSystemCenter <= system.AsteroidBeltOuterRadius;
 }
