@@ -12,9 +12,8 @@ namespace Strange_Universe.Game.EventSystem;
 /// <summary>
 /// Makes things happen in the universe. There is one per universe (<see cref="Universe.EventController"/>); each public method runs a whole event and
 /// does its own randomising: <see cref="ShipSpawnEvent"/> when a system is entered, <see cref="RandomSystemEvent"/> now and then while in it and
-/// <see cref="StarSystemSpawnEvent"/> when a star system is created. Every roll comes from one common generator, seeded with the universe's seed, so what
-/// happens depends on the order things happen in, not on which system or node it happens in. Each event gets its own generator drawn from that stream,
-/// which it passes on to the world for anything random.
+/// <see cref="StarSystemSpawnEvent"/> when a star system is created. Every roll is truly random: one common generator, not seeded from the universe, so no
+/// two sessions play out alike. Each event gets its own generator drawn from that stream, which it passes on to the world for anything random.
 /// </summary>
 public class EventController
 {
@@ -32,12 +31,11 @@ public class EventController
     public const double FactionGrowthScale = 10;
 
     private readonly Universe _universe;
-    private readonly Random _random;
+    private readonly Random _random = new();
 
     public EventController(Universe universe)
     {
         _universe = universe ?? throw new ArgumentNullException(nameof(universe));
-        _random = new Random(ProceduralHelpers.SeedHash($"{universe.Seed}:Events"));
     }
 
     /// <summary>A generator for the next event, drawn from the controller's common stream.</summary>

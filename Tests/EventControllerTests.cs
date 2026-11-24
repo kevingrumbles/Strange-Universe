@@ -97,27 +97,6 @@ public class EventControllerTests
     }
 
     [Fact]
-    public void TwoUniversesWithTheSameSeed_MakeTheSameRollsInTheSameOrder()
-    {
-        List<bool> Outcomes()
-        {
-            var universe = new Universe("Test", "a-fixed-seed");
-            universe.Generate(null);
-            var imperium = universe.Factions[0];
-            var outcomes = new List<bool>();
-            for (int i = 0; i < 20; i++)
-            {
-                var node = new StarSystemNode { SystemId = $"new_{i}", SystemConnectionIds = { imperium.HomeSystemId } };
-                universe.EventController.StarSystemSpawnEvent(node);
-                outcomes.Add(universe.FactionRegistry.OwnerOf(node.SystemId) != null);
-            }
-            return outcomes;
-        }
-
-        Assert.Equal(Outcomes(), Outcomes());
-    }
-
-    [Fact]
     public void EnteringASystemAgain_CreatesNoNewSystems_SoNothingNewIsClaimed()
     {
         var universe = NewUniverse();
