@@ -189,7 +189,7 @@ public abstract class Ship : WorldBody
         Vector2 gravity = StarSystem?.Spatial.CalculateGravityAtLocation(Position) ?? Vector2.Zero;
 
         // Gravity is not capped by MaxSpeed - it can push ships beyond their normal limits
-        Physics.Integrate(gravity, deltaTime);
+        Physics.Integrate(gravity, deltaTime, overspeedDrag: Navigator.ActiveTask is not { AllowsOverspeed: true });
 
         Weapons.UpdateCooldowns(deltaTime);
         Durability.Update(deltaTime);

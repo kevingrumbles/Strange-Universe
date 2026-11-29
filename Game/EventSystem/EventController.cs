@@ -1,6 +1,8 @@
 using Strange_Universe.Game.Entities;
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using Strange_Universe.Game.Helpers;
 using Strange_Universe.Game.Components.ShipComponents;
 using Strange_Universe.Game.Entities.ShipParts;
 using Strange_Universe.Game.NavSystem;
@@ -24,13 +26,30 @@ public class EventController
     public const double RandomEventChancePerSecond = 0.0005;
 
     /// <summary>The chance a new system joins a neighbouring faction: this much for a faction of no systems, falling as <see cref="FactionGrowthScale"/> systems are owned.</summary>
-    public const double FactionGrowthChance = 0.8;
-    public const double FactionGrowthScale = 10;
+    public const double FactionGrowthChance = 0.9;
+    public const double FactionGrowthScale = 40;
 
     private readonly Universe _universe;
     private readonly Random _random = new();
 
-    public EventController(Universe universe) => _universe = universe;
+    public EventController(Universe universe)
+    {
+        _universe = universe;
+        _systemSpawns = new[]
+        {
+            new SystemSpawn(SystemType.Standard, 70),
+            new SystemSpawn(SystemType.Core, 10, IsNearSol),
+            new SystemSpawn(SystemType.Empty, 2, IsNearSol),    // where it could be a core system, empty is rare
+            new SystemSpawn(SystemType.Empty, 20, node => !IsNearSol(node)),
+        };
+    }
+
+    /// <summary>Whether <paramref name="node"/> is within <see cref="CoreMaxJumpsFromSol"/> jumps of Sol.</summary>
+    private bool IsNearSol(StarSystemNode node)
+    {
+        var sol = _universe.StarSystemNodes.FirstOrDefault(n => n.IsHome);
+        return sol != null && _universe.Galaxy.JumpsToNearest(node, other => other == sol, CoreMaxJumpsFromSol) != null;
+    }
 
     /// <summary>Spawns the ships of a system the player has just entered: an NPC test, a defended system or a scouted one.</summary>
     public void ShipSpawnEvent(StarSystem system)
@@ -71,22 +90,166 @@ public class EventController
         return true;
     }
 
-    /// <summary>The chance a new system joins a faction that already owns <paramref name="factionSize"/> systems.</summary>
-    public static double FactionGrowthChanceFor(int factionSize) => FactionGrowthChance * FactionGrowthScale / (FactionGrowthScale + factionSize);
+    // -- Star system spawns -----------------------------------------------------------
+    // StarSystemSpawnEvent rolls what kind of system a new one is: each kind has a weight (so some are more common) and may have a qualifier, a condition
+    // the new system must meet for that kind to be possible at all. Each kind has its own method. A kind that can be claimed rolls a sub event
+    // (DecideAllegiance) for who it belongs to, with chances of its own. To add a kind: a SystemType value, a row in SystemSpawns, a method and a case below.
+
+    /// <summary>One kind of new system: how common it is (a weight, not a percentage) and, if it has one, the condition the new system must meet for it to be possible.</summary>
+    private readonly record struct SystemSpawn(SystemType Type, double Weight, Func<StarSystemNode, bool> Qualifier = null);
+
+    /// <summary>A core system must be this near Sol, in jumps.</summary>
+    public const int CoreMaxJumpsFromSol = 10;
+
+    private readonly SystemSpawn[] _systemSpawns;
+
+    /// <summary>What can become of a new system's allegiance.</summary>
+    private enum Allegiance { JoinNeighbour, Unclaimed, NewFaction }
+
+    /// <summary>How common each theme is among the factions that appear (weights, not percentages).</summary>
+    private static readonly (FactionTheme Theme, double Weight)[] FactionThemes =
+    {
+        (FactionTheme.Human, 40), (FactionTheme.Corporate, 20), (FactionTheme.Republic, 15), (FactionTheme.Pirate, 10), (FactionTheme.Ancient, 8), (FactionTheme.Alien, 7),
+    };
 
     /// <summary>
-    /// Decides what a newly created star system is. It may join one of the factions that own its connected systems (one is picked at random, so a faction with
-    /// more neighbours is more likely), with a chance that falls as that faction grows; otherwise it stays independent.
+    /// How much a faction with no home yet weighs "no home yet" against its candidates when it picks one (see <see cref="SettleFactionHome"/>): the more
+    /// depth its zone has, the likelier it settles.
+    /// </summary>
+    public const double HomeWaitWeight = 3;
+
+    /// <summary>The chance a new system joins a faction that already owns <paramref name="factionSize"/> systems, <paramref name="baseChance"/> for a faction of none.</summary>
+    public static double FactionGrowthChanceFor(int factionSize, double baseChance = FactionGrowthChance) => baseChance * FactionGrowthScale / (FactionGrowthScale + factionSize);
+
+    /// <summary>
+    /// Decides what a newly created star system is, and what becomes of its allegiance. Called once for each system created, after it is connected.
+    /// Whatever its kind, a system next to a faction that has no home yet joins that faction, so such a faction keeps growing until it can settle.
     /// </summary>
     public void StarSystemSpawnEvent(StarSystemNode node)
     {
-        var registry = _universe.FactionRegistry;
-        var neighbourOwners = node.SystemConnectionIds.Select(registry.OwnerOf).Where(faction => faction != null).ToList();
-        if (neighbourOwners.Count == 0) return;
+        var options = _systemSpawns.Where(spawn => spawn.Qualifier == null || spawn.Qualifier(node)).Select(spawn => (spawn.Type, spawn.Weight));
+        switch (Pick(options))
+        {
+            case SystemType.Core: CoreSystemSpawn(node); break;
+            case SystemType.Empty: EmptySystemSpawn(node); break;
+            default: StandardSystemSpawn(node); break;
+        }
+    }
 
-        var faction = neighbourOwners[_random.Next(neighbourOwners.Count)];
-        if (_random.NextDouble() < FactionGrowthChanceFor(faction.OwnedSystemIds.Count))
-            registry.Claim(faction, node.SystemId);
+    /// <summary>An ordinary system. Usually joins a neighbouring faction, rarely founds one.</summary>
+    public void StandardSystemSpawn(StarSystemNode node)
+    {
+        node.SystemType = SystemType.Standard;
+        DecideAllegiance(node, joinChance: FactionGrowthChance, newFactionChance: 0.03);
+    }
+
+    /// <summary>A rich, well connected system (see <see cref="StarSystemGenerator"/>). Almost always claimed, and the likeliest place for a new faction to begin.</summary>
+    public void CoreSystemSpawn(StarSystemNode node)
+    {
+        node.SystemType = SystemType.Core;
+        DecideAllegiance(node, joinChance: 0.98, newFactionChance: 0.25);
+    }
+
+    /// <summary>A system with no planets. It is claimed only by a faction that has no home yet and needs to grow.</summary>
+    public void EmptySystemSpawn(StarSystemNode node)
+    {
+        node.SystemType = SystemType.Empty;
+        JoinHomelessNeighbour(node);
+    }
+
+    /// <summary>
+    /// The sub event of a claimable system. A faction with no home yet next to it takes it. Otherwise, next to a faction (one of its neighbours' owners is
+    /// picked at random, so a faction with more neighbours is more likely) the system joins it or stays unclaimed, the chance of joining falling as that
+    /// faction grows (<see cref="FactionGrowthChanceFor"/>). With no owned neighbour it may instead found a faction of its own.
+    /// </summary>
+    private void DecideAllegiance(StarSystemNode node, double joinChance, double newFactionChance)
+    {
+        if (JoinHomelessNeighbour(node))
+            return;
+
+        var neighbourOwners = NeighbourOwners(node);
+        var neighbour = neighbourOwners.Count > 0 ? neighbourOwners[_random.Next(neighbourOwners.Count)] : null;
+
+        double join = neighbour == null ? 0 : FactionGrowthChanceFor(_universe.FactionRegistry.SystemsOf(neighbour).Count, joinChance);
+        double found = neighbour == null ? newFactionChance : 0;
+
+        switch (Pick(new[] { (Allegiance.JoinNeighbour, join), (Allegiance.NewFaction, found), (Allegiance.Unclaimed, 1 - join - found) }))
+        {
+            case Allegiance.JoinNeighbour: Claim(neighbour, node); break;
+            case Allegiance.NewFaction: FoundFaction(node); break;
+        }
+    }
+
+    private List<Faction> NeighbourOwners(StarSystemNode node) =>
+        node.SystemConnectionIds.Select(_universe.FactionRegistry.OwnerOf).Where(faction => faction != null).ToList();
+
+    /// <summary>Gives <paramref name="node"/> to a neighbouring faction that has no home yet, if there is one. True when it did.</summary>
+    private bool JoinHomelessNeighbour(StarSystemNode node)
+    {
+        var homeless = NeighbourOwners(node).Where(faction => faction.HomeSystemId == null).Distinct().ToList();
+        if (homeless.Count == 0)
+            return false;
+
+        Claim(homeless[_random.Next(homeless.Count)], node);
+        return true;
+    }
+
+    /// <summary>Gives <paramref name="node"/> to <paramref name="faction"/>; a faction with no home yet then gets a chance to settle one.</summary>
+    private void Claim(Faction faction, StarSystemNode node)
+    {
+        _universe.FactionRegistry.Claim(faction, node.SystemId);
+        SettleFactionHome(faction);
+    }
+
+    /// <summary>Makes a new faction with <paramref name="node"/> as its first system. It has no home yet: that is settled as it grows.</summary>
+    private void FoundFaction(StarSystemNode node)
+    {
+        var theme = Pick(FactionThemes);
+        var faction = new Faction
+        {
+            FactionId = _universe.FactionRegistry.NextFactionId(),
+            Theme = theme,
+            Name = NameGenerator.GenerateFactionName(theme, random: _random),
+            MapColor = FactionColors.Next(_universe.Factions.Select(other => other.MapColor), _random),
+        };
+        _universe.FactionRegistry.AddFaction(faction);
+        _universe.FactionRegistry.Claim(faction, node.SystemId);
+    }
+
+    /// <summary>
+    /// Gives a faction with no home one, perhaps. Its home should be towards the middle of its zone, not on the edge, so each system it owns that has a planet
+    /// is a candidate weighted by its depth: the jumps to the nearest edge (a system not its own, or one not explored yet, whose neighbours are not all
+    /// known), less one, so a system on the edge has no chance. "No home yet" is another option, so a deeper zone is likelier to settle. Does nothing for
+    /// a faction that has a home.
+    /// </summary>
+    public void SettleFactionHome(Faction faction)
+    {
+        if (faction.HomeSystemId != null)
+            return;
+
+        var galaxy = _universe.Galaxy;
+        var registry = _universe.FactionRegistry;
+        bool IsEdge(StarSystemNode other) => !other.Discovered || registry.OwnerOf(other.SystemId) != faction;
+
+        var options = registry.SystemsOf(faction).Select(galaxy.FindById)
+            .Where(node => node != null && node.SystemType != SystemType.Empty)
+            .Select(node => (Home: node.SystemId, Weight: (double)Math.Max((galaxy.JumpsToNearest(node, IsEdge) ?? 10) - 1, 0)))
+            .Append((Home: (string)null, Weight: HomeWaitWeight));
+
+        faction.HomeSystemId = Pick(options);
+    }
+
+    /// <summary>One of <paramref name="options"/>, each as likely as its weight is large a share of all the weights.</summary>
+    private T Pick<T>(IEnumerable<(T Item, double Weight)> options)
+    {
+        var list = options.ToList();
+        double roll = _random.NextDouble() * list.Sum(option => option.Weight);
+        foreach (var (item, weight) in list)
+        {
+            roll -= weight;
+            if (roll < 0) return item;
+        }
+        return list.Last(option => option.Weight > 0).Item;
     }
 
     // -- The ships ------------------------------------------------------------------

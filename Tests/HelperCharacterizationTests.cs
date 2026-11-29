@@ -32,13 +32,13 @@ public class SeedHashTests
 public class NameGeneratorTests
 {
     [Theory]
-    [InlineData(CelestialNameType.System, OriginFaction.Human)]
-    [InlineData(CelestialNameType.Star, OriginFaction.Corporate)]
-    [InlineData(CelestialNameType.Planet, OriginFaction.Republic)]
-    [InlineData(CelestialNameType.System, OriginFaction.Pirate)]
-    [InlineData(CelestialNameType.Star, OriginFaction.Ancient)]
-    [InlineData(CelestialNameType.Planet, OriginFaction.Alien)]
-    public void GenerateCelestialName_SameSeed_SameSequence(CelestialNameType type, OriginFaction faction)
+    [InlineData(CelestialNameType.System, FactionTheme.Human)]
+    [InlineData(CelestialNameType.Star, FactionTheme.Corporate)]
+    [InlineData(CelestialNameType.Planet, FactionTheme.Republic)]
+    [InlineData(CelestialNameType.System, FactionTheme.Pirate)]
+    [InlineData(CelestialNameType.Star, FactionTheme.Ancient)]
+    [InlineData(CelestialNameType.Planet, FactionTheme.Alien)]
+    public void GenerateCelestialName_SameSeed_SameSequence(CelestialNameType type, FactionTheme faction)
     {
         var a = new Random(1234);
         var b = new Random(1234);
@@ -54,7 +54,7 @@ public class NameGeneratorTests
         var rng = new Random(42);
         for (int i = 0; i < 50; i++)
             Assert.False(string.IsNullOrWhiteSpace(
-                NameGenerator.GenerateCelestialName(CelestialNameType.System, OriginFaction.Human, rng)));
+                NameGenerator.GenerateCelestialName(CelestialNameType.System, FactionTheme.Human, rng)));
     }
 
     [Fact]

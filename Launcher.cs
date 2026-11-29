@@ -56,7 +56,7 @@ namespace Strange_Universe
 
         protected override void OnExiting(object sender, ExitingEventArgs args)
         {
-            // Leaving the playing screen persists the active universe.
+            // Leaving the playing screen saves nothing: only docking does.
             _screens.Shutdown();
             base.OnExiting(sender, args);
         }

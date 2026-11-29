@@ -1,6 +1,7 @@
 ﻿using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Strange_Universe.Game.Entities;
+using Strange_Universe.Game.Helpers;
 using Strange_Universe.Game.Systems;
 using Strange_Universe;
 using System;
@@ -30,13 +31,13 @@ public class GalaxyMapRenderer
     private static readonly Color BgColor         = new Color(4,  8, 20)  * 0.92f;
     private static readonly Color LineColor        = new Color(60, 90, 130) * 0.7f;
     private static readonly Color ReachableLineC   = new Color(80, 160, 220) * 0.55f;
-    private static readonly Color NodeColor        = new Color(160, 180, 210);
-    private static readonly Color CurrentColor     = new Color(80,  220, 120);
-    private static readonly Color HoverColor       = new Color(255, 220,  60);
-    private static readonly Color SelectedColor    = new Color(255, 130,  40);
+    private static readonly Color NodeColor        = ToColor(MapPalette.Node);
+    private static readonly Color CurrentColor     = ToColor(MapPalette.Current);
+    private static readonly Color HoverColor       = ToColor(MapPalette.Hover);
+    private static readonly Color SelectedColor    = ToColor(MapPalette.Selected);
     private static readonly Color LabelColor       = new Color(170, 190, 215);
     private static readonly Color CurrentLabelC    = new Color(140, 255, 160);
-    private static readonly Color UndiscoveredC    = new Color(50,  60,  80);
+    private static readonly Color UndiscoveredC    = ToColor(MapPalette.Undiscovered);
     private static readonly Color CloseBgColor     = new Color(30,  20,  20);
     private static readonly Color CloseXColor      = new Color(220, 100, 80);
     private static readonly Color PanelBorderC     = new Color(60,  80, 120) * 0.8f;
@@ -48,8 +49,6 @@ public class GalaxyMapRenderer
 
     // Computed each Draw call - shared between helpers
     private int    _panelX, _panelY, _panelW, _panelH;
-    private float  _scaleX, _scaleY;
-    private Vector2 _galaxyMin, _galaxyMax;
 
     public GalaxyMapRenderer(SpriteFont font, GraphicsDevice graphicsDevice, RenderService renderService)
     {
@@ -71,16 +70,21 @@ public class GalaxyMapRenderer
         string selectedId,
         double totalSeconds)
     {
-        ComputeLayout(universe, screenW, screenH);
+        ComputeLayout(screenW, screenH);
 
         _renderService.Begin(BatchMode.ScreenAlpha);
 
         DrawBackground(screenW, screenH);
+
+        // The map itself is clipped to the panel; it can be larger than that when zoomed in
+        _renderService.Begin(BatchMode.ScreenAlpha, clip: PanelRect);
         var positions = ComputeNodeScreenPositions(universe);
         DrawConnections(universe, positions);
         DrawRouteLines(universe, positions);  // Draw route before nodes so it appears behind
         DrawNodes(universe, positions, hoveredId, selectedId, totalSeconds);
         DrawLabels(universe, positions);
+
+        _renderService.Begin(BatchMode.ScreenAlpha);
         DrawJumpTargetHint(universe, selectedId, screenW, screenH);
         DrawCloseButton(screenW, screenH);
 
@@ -105,51 +109,48 @@ public class GalaxyMapRenderer
 
     // -- Layout helpers ----------------------------------------------------
 
-    private void ComputeLayout(Universe universe, int screenW, int screenH)
+    private void ComputeLayout(int screenW, int screenH)
     {
         _panelX = PanelPadding;
         _panelY = PanelPadding;
         _panelW = screenW - PanelPadding * 2;
         _panelH = screenH - PanelPadding * 2;
-
-        var nodes = universe.StarSystemNodes;
-        if (nodes.Count == 0) { _scaleX = _scaleY = 1f; return; }
-
-        // Scale is driven by the node furthest from the origin (0,0) so that
-        // galaxy position (0,0) always maps to the panel centre and all other
-        // nodes spiderweb outward from there.
-        const int innerPad = 20;
-        float maxAbsX = nodes.Max(n => Math.Abs(n.GalaxyPosition.X));
-        float maxAbsY = nodes.Max(n => Math.Abs(n.GalaxyPosition.Y));
-
-        // Treat the extents symmetrically: the visible half-size on each axis
-        // is the half-panel minus padding.
-        float halfW = (_panelW / 2f) - innerPad;
-        float halfH = (_panelH / 2f) - innerPad;
-
-        _scaleX = maxAbsX > 0 ? halfW / maxAbsX : 1f;
-        _scaleY = maxAbsY > 0 ? halfH / maxAbsY : 1f;
-
-        // Uniform scale so layout isn't distorted
-        float uniformScale = Math.Min(_scaleX, _scaleY);
-        _scaleX = _scaleY = uniformScale;
-
-        // _galaxyMin / _galaxyMax are no longer used for the transform;
-        // keep them zeroed so GalaxyToScreen stays simple.
-        _galaxyMin = Vector2.Zero;
-        _galaxyMax = Vector2.Zero;
     }
 
-    private Vector2 GalaxyToScreen(Vector2 galaxy)
+    // -- View (zoom and position) -------------------------------------------
+
+    /// <summary>Pixels per galaxy unit when the map opens: close enough that system names can be read.</summary>
+    public const float DefaultZoom = 40f;
+    public const float MinZoom = 3f;
+    public const float MaxZoom = 150f;
+
+    /// <summary>Below this zoom the systems are too close together on screen for their names to be read, so the names are not drawn.</summary>
+    public const float LabelMinZoom = 20f;
+
+    private const float ZoomPerStep = 1.15f;
+
+    private float   _zoom = DefaultZoom;
+    private Vector2 _viewCentre; // the galaxy position at the middle of the panel
+
+    /// <summary>Centres the view on <paramref name="galaxyPosition"/> at the default, readable zoom.</summary>
+    public void FocusOn(Vector2 galaxyPosition)
     {
-        // Panel centre is the origin of galaxy space.
-        float centreX = _panelX + _panelW / 2f;
-        float centreY = _panelY + _panelH / 2f;
-
-        return new Vector2(
-            centreX + galaxy.X * _scaleX,
-            centreY + galaxy.Y * _scaleY);
+        _viewCentre = galaxyPosition;
+        _zoom = DefaultZoom;
     }
+
+    /// <summary>Zooms in (positive <paramref name="steps"/>) or out by that many steps. The view stays centred on the same place.</summary>
+    public void Zoom(float steps) => _zoom = Math.Clamp(_zoom * MathF.Pow(ZoomPerStep, steps), MinZoom, MaxZoom);
+
+    /// <summary>Drags the map by <paramref name="screenDelta"/> pixels, moving the centre of the view the other way.</summary>
+    public void Pan(Vector2 screenDelta) => _viewCentre -= screenDelta / _zoom;
+
+    private Vector2 PanelCentre => new(_panelX + _panelW / 2f, _panelY + _panelH / 2f);
+
+    /// <summary>The map panel as last drawn; the map is clipped to it, and only the systems inside it can be pointed at.</summary>
+    public Rectangle PanelRect => new(_panelX, _panelY, _panelW, _panelH);
+
+    private Vector2 GalaxyToScreen(Vector2 galaxy) => PanelCentre + (galaxy - _viewCentre) * _zoom;
 
     private Dictionary<string, Vector2> ComputeNodeScreenPositions(Universe universe)
     {
@@ -181,7 +182,6 @@ public class GalaxyMapRenderer
     {
         string currentId  = universe.ActiveStarSystem.SystemId;
         var    connections = universe.ActiveStarSystem.SystemConnectionIds;
-        var    drawn       = new HashSet<string>();
 
         foreach (var node in universe.StarSystemNodes)
         {
@@ -189,11 +189,8 @@ public class GalaxyMapRenderer
 
             foreach (var connId in node.SystemConnectionIds)
             {
-                // Deduplicate: only draw A→B, not also B→A
-                string key = string.CompareOrdinal(node.SystemId, connId) < 0
-                    ? node.SystemId + connId
-                    : connId + node.SystemId;
-                if (!drawn.Add(key)) continue;
+                // A connection is normally stored on both systems: draw it from the lower id only
+                if (string.CompareOrdinal(node.SystemId, connId) > 0 && universe.Galaxy.FindById(connId)?.SystemConnectionIds.Contains(node.SystemId) == true) continue;
 
                 if (!positions.TryGetValue(connId, out var toPos)) continue;
 
@@ -230,6 +227,12 @@ public class GalaxyMapRenderer
         }
     }
 
+    /// <summary>How far outside the panel a system can be and still draw something inside it (its largest ring and the pulse).</summary>
+    private const float NodeCullMargin = 24f;
+
+    /// <summary>How far outside the panel a system's label can start and still reach into it.</summary>
+    private const float LabelCullMargin = 200f;
+
     private void DrawNodes(Universe universe,
                            Dictionary<string, Vector2> positions,
                            string hoveredId,
@@ -248,7 +251,7 @@ public class GalaxyMapRenderer
 
         foreach (var node in universe.StarSystemNodes)
         {
-            if (!positions.TryGetValue(node.SystemId, out var pos)) continue;
+            if (!positions.TryGetValue(node.SystemId, out var pos) || !InPanel(pos, pos, NodeCullMargin)) continue;
 
             bool isCurrent  = node.SystemId == currentId;
             bool isSelected = node.SystemId == selectedId;
@@ -271,28 +274,33 @@ public class GalaxyMapRenderer
             if (isHovered && !isCurrent)
                 DrawRing(pos, NodeRadius + 4, 1, HoverColor * 0.9f);
 
-            // Filled node circle
+            // Filled node circle (an empty system, once known, is a ring)
             Color ownerColor = node.Discovered && universe.FactionRegistry.OwnerOf(node.SystemId) is { } owner ? ToColor(owner.MapColor) : NodeColor;
             Color nodeCol = isCurrent  ? CurrentColor
                           : isSelected ? SelectedColor
                           : isHovered  ? HoverColor
                           : isReachable ? ownerColor
-                          : node.Discovered ? ownerColor * 0.6f
+                          : node.Discovered ? ownerColor * 0.85f
                           : UndiscoveredC;
 
             int r = isCurrent ? NodeRadius + 3 : NodeRadius;
-            DrawCircle(pos, r, nodeCol);
+            if (node.Discovered && node.SystemType == SystemType.Empty)
+                DrawRing(pos, r, 2, nodeCol);
+            else
+                DrawCircle(pos, r, nodeCol);
         }
     }
 
     private void DrawLabels(Universe universe, Dictionary<string, Vector2> positions)
     {
+        if (_zoom < LabelMinZoom) return; // zoomed out too far to read them
+
         string currentId = universe.Player.CurrentStarSystemID;
 
         foreach (var node in universe.StarSystemNodes)
         {
             if (!node.Discovered && node.SystemId != currentId) continue;
-            if (!positions.TryGetValue(node.SystemId, out var pos)) continue;
+            if (!positions.TryGetValue(node.SystemId, out var pos) || !InPanel(pos, pos, LabelCullMargin)) continue;
 
             bool isCurrent = node.SystemId == currentId;
             Color col      = isCurrent ? CurrentLabelC : LabelColor;
@@ -303,7 +311,7 @@ public class GalaxyMapRenderer
         }
     }
 
-    private static Color ToColor(Strange_Universe.Game.Helpers.Rgba color) => new(color.R, color.G, color.B);
+    private static Color ToColor(Rgba color) => new(color.R, color.G, color.B);
 
     private readonly Dictionary<string, int> _starportCounts = new();
 
@@ -400,27 +408,19 @@ public class GalaxyMapRenderer
 
     // -- Pixel-art primitives ----------------------------------------------
 
-    /// <summary>Bresenham line using 1×1 pixel draws.</summary>
-    private void DrawLine(Vector2 a, Vector2 b, Color color)
+    /// <summary>Whether anything drawn within <paramref name="margin"/> pixels of the box from <paramref name="a"/> to <paramref name="b"/> can show in the panel.</summary>
+    private bool InPanel(Vector2 a, Vector2 b, float margin)
     {
-        int x0 = (int)a.X, y0 = (int)a.Y;
-        int x1 = (int)b.X, y1 = (int)b.Y;
-        int dx = Math.Abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
-        int dy = -Math.Abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
-        int err = dx + dy;
-
-        while (true)
-        {
-            _sb.Draw(_pixel, new Rectangle(x0, y0, 1, 1), color);
-            if (x0 == x1 && y0 == y1) break;
-            int e2 = 2 * err;
-            if (e2 >= dy) { err += dy; x0 += sx; }
-            if (e2 <= dx) { err += dx; y0 += sy; }
-        }
+        var panel = PanelRect;
+        return Math.Max(a.X, b.X) + margin >= panel.Left && Math.Min(a.X, b.X) - margin <= panel.Right
+            && Math.Max(a.Y, b.Y) + margin >= panel.Top && Math.Min(a.Y, b.Y) - margin <= panel.Bottom;
     }
 
-    private void DrawLine(Vector2 a, Vector2 b, Color color, float thickness)
+    /// <summary>A line as one stretched sprite, however long it is. Lines that cannot show in the panel are not drawn.</summary>
+    private void DrawLine(Vector2 a, Vector2 b, Color color, float thickness = 1f)
     {
+        if (!InPanel(a, b, thickness)) return;
+
         Vector2 edge = b - a;
         float length = edge.Length();
         if (length < 0.1f) return;

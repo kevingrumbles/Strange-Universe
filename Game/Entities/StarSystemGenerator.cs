@@ -62,6 +62,20 @@ public static class StarSystemGenerator
         int innerPlanetCount = rng.Next(planetCount);
         int backgroundStarCount = rng.Next(400, 800);
 
+        // The kind of system adjusts what was drawn. It adds no draws of its own, so a standard system is exactly as it always was.
+        switch (node.SystemType)
+        {
+            case SystemType.Core:
+                planetCount = Math.Max(planetCount, 5);
+                connectionCount = Math.Max(connectionCount, 3);
+                break;
+            case SystemType.Empty:
+                planetCount = 0;
+                asteroidCount = 0;
+                break;
+        }
+        innerPlanetCount = Math.Min(innerPlanetCount, Math.Max(planetCount - 1, 0));
+
         if (node.IsHome)
         {
             innerPlanetCount = 4;

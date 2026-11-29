@@ -35,27 +35,12 @@ public class NavTaskCompletionTests
     {
         var (universe, target) = Setup();
         var player = universe.Player;
-        var task = new JumpTask(player, null, target.SystemId, JumpTask.Phase.ArriveInSystem) /* player is at the center, so it finishes on its first update */;
-        universe.EnterSystem(target);
+        var task = new JumpTask(player, null, target.SystemId, JumpTask.Phase.SystemTranslation); // the arrival enters the target system and finishes on its first update
 
         var nav = Run(player, task);
 
         Assert.DoesNotContain(target.SystemId, universe.JumpRoute);
         Assert.Equal(4, player.CurrentFuelLevel);
-        Assert.False(nav.HasActiveTask);
-        universe.Dispose();
-    }
-
-    [Fact]
-    public void CompletedJump_NotInTargetSystem_ChangesNothing()
-    {
-        var (universe, target) = Setup();
-        var player = universe.Player;
-
-        var nav = Run(player, new JumpTask(player, null, target.SystemId, JumpTask.Phase.ArriveInSystem) /* player is at the center, so it finishes on its first update */);
-
-        Assert.Contains(target.SystemId, universe.JumpRoute);
-        Assert.Equal(5, player.CurrentFuelLevel);
         Assert.False(nav.HasActiveTask);
         universe.Dispose();
     }

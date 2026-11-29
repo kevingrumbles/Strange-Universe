@@ -46,6 +46,9 @@ public class RenderService : System.IDisposable
     private BatchMode? _activeMode;
     private Matrix _activeTransform;
     private bool _batchOpen;
+    private Rectangle? _activeClip;
+
+    private static readonly RasterizerState Scissored = new() { ScissorTestEnable = true };
 
     /// <summary>
     /// Ensures the SpriteBatch is open in the requested mode. If a batch is already open in a
@@ -56,7 +59,8 @@ public class RenderService : System.IDisposable
     /// <param name="transformMatrix">
     /// The camera transform to use for world-space modes. Ignored for <see cref="BatchMode.ScreenAlpha"/>.
     /// </param>
-    public void Begin(BatchMode mode, Matrix? transformMatrix = null)
+    /// <param name="clip">A screen rectangle to restrict drawing to; only for <see cref="BatchMode.ScreenAlpha"/>.</param>
+    public void Begin(BatchMode mode, Matrix? transformMatrix = null, Rectangle? clip = null)
     {
         if (SpriteBatch == null || SpriteBatch.IsDisposed)
         {
@@ -67,7 +71,7 @@ public class RenderService : System.IDisposable
 
         Matrix transform = transformMatrix ?? Matrix.Identity;
 
-        if (_batchOpen && _activeMode == mode && (mode == BatchMode.ScreenAlpha || _activeTransform.Equals(transform)))
+        if (_batchOpen && _activeMode == mode && _activeClip == clip && (mode == BatchMode.ScreenAlpha || _activeTransform.Equals(transform)))
         {
             // Already in the requested state — nothing to do.
             return;
@@ -91,10 +95,13 @@ public class RenderService : System.IDisposable
                 break;
 
             case BatchMode.ScreenAlpha:
-                SpriteBatch.Begin(blendState: BlendState.AlphaBlend);
+                if (clip.HasValue)
+                    _graphicsDevice.ScissorRectangle = clip.Value;
+                SpriteBatch.Begin(blendState: BlendState.AlphaBlend, rasterizerState: clip.HasValue ? Scissored : null);
                 break;
         }
 
+        _activeClip = clip;
         _activeMode = mode;
         _activeTransform = transform;
         _batchOpen = true;

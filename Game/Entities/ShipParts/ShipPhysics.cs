@@ -103,13 +103,30 @@ public class ShipPhysics
         }
     }
 
+    /// <summary>How fast speed above the maximum dies away: each second the excess shrinks to this fraction of what it was.</summary>
+    public const float OverspeedRemainingPerSecond = 0.35f;
+
+    /// <summary>
+    /// Always on, whatever the ship is doing: speed above <see cref="FlightStats.MaxSpeed"/> (a jump arrival, a gravity slingshot) decays
+    /// smoothly back to it, with no task needed. Only the jump drive, which is meant to exceed the maximum, switches this off.
+    /// </summary>
+    private void SlowOverspeed(float deltaTime)
+    {
+        float max = Stats.MaxSpeed, speed = _body.Velocity.Length();
+        if (speed <= max) return;
+
+        float excess = (speed - max) * MathF.Pow(OverspeedRemainingPerSecond, deltaTime);
+        _body.Velocity *= (max + excess) / speed;
+    }
+
     /// <summary>
     /// Applies gravity (not capped by MaxSpeed), integrates, then resets any
     /// non-finite state so a bad frame cannot poison rendering.
     /// </summary>
-    public void Integrate(Vector2 gravity, float deltaTime)
+    public void Integrate(Vector2 gravity, float deltaTime, bool overspeedDrag = true)
     {
         _body.ApplyForce(gravity, deltaTime);
+        if (overspeedDrag) SlowOverspeed(deltaTime);
         _body.Integrate(deltaTime);
 
         if (!MathHelpers.IsFinite(_body.Velocity))

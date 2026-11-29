@@ -30,18 +30,16 @@
     "Seed": "37a2d42a-b4f7-476c-95c8-1215b2f225a2",
     "Factions": [
       {
-        "FactionId": "imperium_of_man",
+        "FactionId": "1",
         "Name": "The Imperium of Man",
+        "Theme": "Human",
         "MapColor": {
-          "R": 176,
-          "G": 140,
+          "R": 255,
+          "G": 190,
           "B": 50,
           "A": 255
         },
-        "HomeSystemId": "37a2d42a-b4f7-476c-95c8-1215b2f225a2_Sol",
-        "OwnedSystemIds": [
-          "37a2d42a-b4f7-476c-95c8-1215b2f225a2_Sol"
-        ]
+        "HomeSystemId": "37a2d42a-b4f7-476c-95c8-1215b2f225a2_Sol"
       }
     ],
     "StarSystemNodes": [
@@ -58,7 +56,9 @@
           "X": 0,
           "Y": 0
         },
-        "Discovered": true
+        "Discovered": true,
+        "SystemType": "Standard",
+        "FactionId": "1"
       },
       {
         "SystemId": "37a2d42a-b4f7-476c-95c8-1215b2f225a2_Eastanisus",
@@ -71,7 +71,9 @@
           "X": 6,
           "Y": 2
         },
-        "Discovered": true
+        "Discovered": true,
+        "SystemType": "Standard",
+        "FactionId": null
       },
       {
         "SystemId": "37a2d42a-b4f7-476c-95c8-1215b2f225a2_Belo Prime",
@@ -83,7 +85,9 @@
           "X": 2,
           "Y": 8
         },
-        "Discovered": false
+        "Discovered": false,
+        "SystemType": "Standard",
+        "FactionId": null
       },
       {
         "SystemId": "37a2d42a-b4f7-476c-95c8-1215b2f225a2_Talori Reach",
@@ -95,7 +99,9 @@
           "X": -3,
           "Y": -9
         },
-        "Discovered": false
+        "Discovered": false,
+        "SystemType": "Standard",
+        "FactionId": null
       },
       {
         "SystemId": "37a2d42a-b4f7-476c-95c8-1215b2f225a2_Galania Point",
@@ -107,7 +113,9 @@
           "X": 6,
           "Y": -9
         },
-        "Discovered": false
+        "Discovered": false,
+        "SystemType": "Standard",
+        "FactionId": null
       },
       {
         "SystemId": "37a2d42a-b4f7-476c-95c8-1215b2f225a2_Beloris Gate",
@@ -119,7 +127,9 @@
           "X": 12,
           "Y": 4
         },
-        "Discovered": false
+        "Discovered": false,
+        "SystemType": "Standard",
+        "FactionId": null
       }
     ]
   }

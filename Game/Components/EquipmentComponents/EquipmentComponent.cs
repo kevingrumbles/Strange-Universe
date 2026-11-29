@@ -16,6 +16,7 @@ public enum EquipmentType
     Hull,
     Engine,
     Utility,
+    SingleUse,
     Unkown
 }
 

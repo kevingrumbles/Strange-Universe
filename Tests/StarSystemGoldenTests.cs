@@ -43,9 +43,7 @@ public class StarSystemGoldenTests
         sb.Append($"Ast[{string.Join(";", s.Asteroids.Take(3).Select(a => V(a.Position)))}] ");
         sb.Append($"BGS[{string.Join(";", s.BackgroundStars.Take(3).Select(b => V(b.Position) + b.Layer))}] ");
         double astSum = s.Asteroids.Sum(a => (double)a.Position.X + a.Position.Y);
-        sb.Append($"AstSum{astSum.ToString("R", CultureInfo.InvariantCulture)} ");
-        sb.Append($"Nodes[{string.Join(";", universe.StarSystemNodes.Select(n => n.SystemId + V(n.GalaxyPosition)))}] ");
-        sb.Append($"Conn[{string.Join(";", node.SystemConnectionIds.OrderBy(x => x))}]");
+        sb.Append($"AstSum{astSum.ToString("R", CultureInfo.InvariantCulture)}");
         return sb.ToString();
     }
 

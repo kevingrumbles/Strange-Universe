@@ -15,6 +15,8 @@ namespace Strange_Universe.Game.NavSystem
         /// <summary>The jump is made at this multiple of the ship's normal top speed.</summary>
         public const float HyperspaceSpeedFactor = 50f;
 
+        public override bool AllowsOverspeed => true;
+
         public JumpDriveTask(Ship owner) : base(owner)
         {
         }

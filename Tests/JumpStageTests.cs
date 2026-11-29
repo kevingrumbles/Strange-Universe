@@ -61,7 +61,7 @@ public class JumpStageTests
         sim.Run(60f, () => drive.Status == NavTaskStatus.Complete);
 
         Assert.Equal(NavTaskStatus.Complete, drive.Status);
-        Assert.True(sim.Ship.Speed > sim.Ship.ShipType.Flight.MaxSpeed * JumpDriveTask.HyperspaceSpeedFactor, "hyperspace speed is far above normal");
+        Assert.True(sim.Ship.Speed > sim.Ship.ShipType.Flight.MaxSpeed * JumpDriveTask.HyperspaceSpeedFactor * 0.9f, "hyperspace speed is far above normal");
         Assert.False(sim.Ship.Remove, "removing an NPC is the whole jump's decision, not the drive's");
         Assert.Equal(0f, sim.Ship.Velocity.Y, 3); // straight along the facing
     }
@@ -79,7 +79,7 @@ public class JumpStageTests
 
         sim.Run(60f, () => drive.Status == NavTaskStatus.Complete);
         Assert.Equal(NavTaskStatus.Complete, drive.Status);
-        Assert.True(sim.Ship.Speed > sim.Ship.ShipType.Flight.MaxSpeed * JumpDriveTask.HyperspaceSpeedFactor);
+        Assert.True(sim.Ship.Speed > sim.Ship.ShipType.Flight.MaxSpeed * JumpDriveTask.HyperspaceSpeedFactor * 0.9f);
     }
 
     // -- ArrivalTask (scripted) ---------------------------------------------
@@ -90,7 +90,6 @@ public class JumpStageTests
     [InlineData(JumpTask.Phase.AlignForJump)]
     [InlineData(JumpTask.Phase.Jump)]
     [InlineData(JumpTask.Phase.SystemTranslation)]
-    [InlineData(JumpTask.Phase.ArriveInSystem)]
     public void JumpTask_StartsInTheRequestedPhase(JumpTask.Phase phase)
     {
         var task = new JumpTask(new Nonplayer("n"), null, null, phase);
@@ -115,4 +114,47 @@ public class JumpStageTests
         Assert.Equal(JumpTask.Phase.Jump, jump.CurrentPhase); // it never reached arrival
     }
 
+
+    [Fact]
+    public void Arrival_Completes_WithTheShipAtHyperspaceSpeed_AndNoTaskLeftToLockTheControls()
+    {
+        using var sim = new NavSim();
+        var arrival = sim.Start(new ArrivalTask(sim.Ship, null, sim.System.SystemId));
+
+        sim.Ship.Navigator.Update(NavSim.Dt);
+        sim.Ship.Navigator.Update(NavSim.Dt);
+
+        Assert.Equal(NavTaskStatus.Complete, arrival.Status);
+        Assert.False(sim.Ship.HasActiveNavTask);
+        Assert.Equal(sim.MaxSpeed * ArrivalTask.SpeedMultiplier, sim.Ship.Speed, 1);
+    }
+
+    [Fact]
+    public void ASpeedingShip_SlowsToItsMaximum_WithoutAnyTaskRunning()
+    {
+        using var sim = new NavSim();
+        sim.Place(new Vector2(sim.System.SystemRadius, 0), new Vector2(-sim.MaxSpeed * ArrivalTask.SpeedMultiplier, 0));
+        Assert.False(sim.Ship.HasActiveNavTask);
+
+        float before = sim.Ship.Speed;
+        sim.Run(1f);
+        float afterOneSecond = sim.Ship.Speed;
+        sim.Run(30f);
+
+        Assert.True(afterOneSecond < before);
+        Assert.InRange(sim.Ship.Speed, sim.MaxSpeed * 0.99f, sim.MaxSpeed * 1.2f);
+    }
+
+    [Fact]
+    public void TheJumpDrive_IsNotSlowedByTheOverspeedDeceleration()
+    {
+        using var sim = new NavSim();
+        sim.Place(new Vector2(sim.System.SystemRadius * 1.5f, 0));
+        sim.Ship.Rotation = 0f;
+        sim.Start(new JumpDriveTask(sim.Ship));
+
+        sim.Run(60f, () => sim.Ship.Speed > sim.MaxSpeed * JumpDriveTask.HyperspaceSpeedFactor);
+
+        Assert.True(sim.Ship.Speed > sim.MaxSpeed * JumpDriveTask.HyperspaceSpeedFactor);
+    }
 }

@@ -333,6 +333,15 @@ internal static class EquipmentCatalog
         Mass          = 150f,
     };
 
+    // -- Single use --------------------------------------------------------------
+
+    public static SystemScannerComponent SystemScanner => new()
+    {
+        EquipmentName = "System Scanner",
+        Price         = 250,
+        Grade         = 1,
+    };
+
     /// <summary>How to build each built-in item. Every call builds a new object, so nothing is ever shared.</summary>
     private static readonly Func<EquipmentComponent>[] Builders =
     {
@@ -342,6 +351,7 @@ internal static class EquipmentCatalog
         () => LightHullPlating, () => ReinforcedHull, () => MilitaryArmor,
         () => StandardEngine, () => HighPerformanceEngine, () => EfficientEngine,
         () => CargoExpander, () => SensorArray, () => AutoRepairModule,
+        () => SystemScanner,
     };
 
     private static readonly Dictionary<string, Func<EquipmentComponent>> ByName =

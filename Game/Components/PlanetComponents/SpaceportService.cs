@@ -67,7 +67,9 @@ public sealed class EquipmentBayService : SpaceportService
 
         foreach (var item in Stock)
         {
-            rows.Add($"{item.EquipmentName}   G{item.Grade}   {item.Price} cr   mass {item.Mass:0}   [{universe.Player.CountLike(item)}/{item.SlotLimit(limits)}]");
+            rows.Add(item is SingleUseComponent
+                ? $"{item.EquipmentName}   {item.Price} cr   single use"
+                : $"{item.EquipmentName}   G{item.Grade}   {item.Price} cr   mass {item.Mass:0}   [{universe.Player.CountLike(item)}/{item.SlotLimit(limits)}]");
         }
         foreach (var item in Sellable(universe))
             rows.Add($"Sell {item.EquipmentName}   {item.Price} cr");

@@ -54,6 +54,9 @@ namespace Strange_Universe.Game.NavSystem
         /// </summary>
         public virtual bool CanBeInterrupted => true;
 
+        /// <summary>True for a task that deliberately takes the ship past its maximum speed (the jump drive); the overspeed deceleration waits while it runs.</summary>
+        public virtual bool AllowsOverspeed => false;
+
         /// <summary>The system the owner is in.</summary>
         public StarSystem World => Owner?.StarSystem;
 

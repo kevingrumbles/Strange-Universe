@@ -62,6 +62,7 @@ public class LoadoutLimitsTests
         foreach (var item in EquipmentCatalog.All)
         {
             Assert.True(item.Price > 0, $"{item.EquipmentName} has no price");
+            if (item is SingleUseComponent) continue; // single use: never installed, so no slot
             Assert.Equal(7, item.SlotLimit(limits)); // it is one of the five kinds with a limit
         }
     }

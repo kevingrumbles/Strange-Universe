@@ -9,7 +9,7 @@ namespace Strange_Universe.Game.Screens;
 
 /// <summary>
 /// Active gameplay. Owns all per-session resources: created in <see cref="OnEnter"/>,
-/// persisted and disposed in <see cref="OnExit"/> (also the path used on shutdown).
+/// disposed in <see cref="OnExit"/>, also the path used on shutdown. The only save point is docking.
 /// </summary>
 public sealed class PlayingScreen : IScreen
 {
@@ -59,22 +59,13 @@ public sealed class PlayingScreen : IScreen
 
     public void OnExit()
     {
-        // Decided before the monitor goes away: a ship destroyed in the same frame the window closes is not saved either.
         _dockSaveSubscription?.Dispose();
         _dockSaveSubscription = null;
         _hudSubscription?.Dispose();
         _hudSubscription = null;
-        bool playerDestroyed = _universe.Player.IsDestroyed;
-
-        if (playerDestroyed)
-        {
-            // The player was destroyed: nothing from this session is saved. The menu offers the last saved state again.
-            _ctx.Saves.ReloadInto(_ctx.Universes);
-        }
-        else
-        {
-            _ctx.Saves.Save(_universe);
-        }
+        // Nothing is saved on the way out: the only save points are docking at a planet (and creating the universe), so a ship
+        // stranded mid-flight (no fuel, far from a planet) can never be saved into a soft lock. The menu offers the last saved state.
+        _ctx.Saves.ReloadInto(_ctx.Universes);
         _sprites?.ImpactEffects.Disconnect();
         _universe.Dispose();
         _galaxyMap?.Dispose();
@@ -120,7 +111,7 @@ public sealed class PlayingScreen : IScreen
         if (input.Exit) { _ctx.ShowMenu(); return; }
         if (input.OpenMap)
         {
-            _galaxyMap.Open();
+            _galaxyMap.Open(_universe);
             _universe.TargetJumpRoute(); // opening the map with a route selected targets that route
             _ctx.SetMouseVisible(true);
             return;

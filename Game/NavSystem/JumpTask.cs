@@ -36,9 +36,6 @@ namespace Strange_Universe.Game.NavSystem
 
             /// <summary>Switch to the target system and place the ship at its edge.</summary>
             SystemTranslation,
-
-            /// <summary>Taper from hyperspace speed to normal speed on the way in.</summary>
-            ArriveInSystem,
         }
 
         public JumpTask(Ship owner, Vector2? originGalaxyPosition = null, string targetSystemId = null, Phase? startPhase = null) : base(owner)
@@ -50,6 +47,8 @@ namespace Strange_Universe.Game.NavSystem
 
         /// <summary>Only the autopilot stage can be suspended; the drive and the arrival move the ship by script.</summary>
         public override bool CanBeInterrupted => _stage is PrepareJumpTask;
+
+        public override bool AllowsOverspeed => _stage.AllowsOverspeed;
 
         public string TargetSystemId => _targetSystemId;
 
@@ -63,7 +62,7 @@ namespace Strange_Universe.Game.NavSystem
                 _ => Phase.AlignForJump,
             },
             JumpDriveTask => Phase.Jump,
-            ArrivalTask arrival => arrival.CurrentPhase == ArrivalTask.Phase.Translate ? Phase.SystemTranslation : Phase.ArriveInSystem,
+            ArrivalTask => Phase.SystemTranslation,
             _ => Phase.MoveToClearSpace,
         };
 
@@ -73,8 +72,7 @@ namespace Strange_Universe.Game.NavSystem
             Phase.Decelerate => new PrepareJumpTask(Owner, PrepareJumpTask.Phase.Decelerate),
             Phase.AlignForJump => new PrepareJumpTask(Owner, PrepareJumpTask.Phase.AlignForJump),
             Phase.Jump => new JumpDriveTask(Owner),
-            Phase.SystemTranslation => new ArrivalTask(Owner, _originGalaxyPosition, _targetSystemId, ArrivalTask.Phase.Translate),
-            _ => new ArrivalTask(Owner, _originGalaxyPosition, _targetSystemId, ArrivalTask.Phase.Taper),
+            _ => new ArrivalTask(Owner, _originGalaxyPosition, _targetSystemId),
         };
 
         /// <summary>When the owner has arrived in the target system, consumes the route entry and one unit of fuel.</summary>

@@ -38,6 +38,7 @@ public class DefinitionTests
                 case EquipmentType.Hull: Assert.IsType<PlatingComponent>(item); break;
                 case EquipmentType.Engine: Assert.IsType<EngineComponent>(item); break;
                 case EquipmentType.Utility: Assert.IsType<UtilityComponent>(item); break;
+                case EquipmentType.SingleUse: Assert.IsAssignableFrom<SingleUseComponent>(item); break;
                 default: Assert.IsType<WeaponComponent>(item); break; // all the weapon kinds, missiles included
             }
         }

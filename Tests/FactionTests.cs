@@ -26,10 +26,12 @@ public class FactionTests
         var imperium = Assert.Single(universe.Factions);
         Assert.Equal("The Imperium of Man", imperium.Name);
         Assert.Equal(SolId(universe), imperium.HomeSystemId);
-        Assert.Contains(SolId(universe), imperium.OwnedSystemIds);
+        var owned = universe.FactionRegistry.SystemsOf(imperium);
+        Assert.Contains(SolId(universe), owned);
         var neighbours = universe.StarSystemNodes.Single(n => n.IsHome).SystemConnectionIds;
-        Assert.All(imperium.OwnedSystemIds.Where(id => id != SolId(universe)), id => Assert.Contains(id, neighbours));
+        Assert.All(owned.Where(id => id != SolId(universe)), id => Assert.Contains(id, neighbours));
         Assert.Same(imperium, universe.FactionRegistry.OwnerOf(SolId(universe)));
+        Assert.Equal(Faction.ImperiumId, universe.Galaxy.FindById(SolId(universe)).FactionId);
     }
 
     [Fact]
@@ -37,17 +39,18 @@ public class FactionTests
     {
         var universe = NewUniverse();
         var imperium = universe.Factions[0];
-        var other = new Faction { FactionId = "other", Name = "Other", HomeSystemId = "home", OwnedSystemIds = { "home" } };
-        universe.Factions.Add(other);
-        universe.Factions = universe.Factions; // rebuild the registry over the new list
+        var other = new Faction { FactionId = "other", Name = "Other" };
         var registry = universe.FactionRegistry;
+        registry.AddFaction(other);
 
         registry.Claim(other, SolId(universe));
 
         Assert.Same(other, registry.OwnerOf(SolId(universe)));
-        Assert.DoesNotContain(SolId(universe), imperium.OwnedSystemIds);
-        Assert.Contains(SolId(universe), other.OwnedSystemIds);
+        Assert.Equal("other", universe.Galaxy.FindById(SolId(universe)).FactionId);
+        Assert.DoesNotContain(SolId(universe), registry.SystemsOf(imperium));
+        Assert.Contains(SolId(universe), registry.SystemsOf(other));
         Assert.Null(registry.OwnerOf("nowhere"));
+        Assert.Throws<ArgumentException>(() => registry.Claim(other, "nowhere"));
     }
 
     [Fact]
@@ -58,43 +61,85 @@ public class FactionTests
         universe.Generate(null);
 
         Assert.Equal(SolId(universe), Assert.Single(universe.Factions).HomeSystemId);
+        Assert.Equal(Faction.ImperiumId, universe.Galaxy.FindById(SolId(universe)).FactionId);
     }
 
     [Fact]
-    public void Factions_SurviveASaveAndLoad()
+    public void ASystem_WhoseFactionIsGone_IsUnclaimedWhenLoaded()
+    {
+        var universe = NewUniverse();
+        var node = universe.Galaxy.FindById(universe.Galaxy.FindById(SolId(universe)).SystemConnectionIds.First());
+        node.FactionId = "a faction that is not there";
+
+        universe.Factions = universe.Factions; // rebuild the registry, as on load
+
+        Assert.Null(universe.FactionRegistry.OwnerOf(node.SystemId));
+        Assert.Null(node.FactionId);
+    }
+
+    [Fact]
+    public void OwnershipIsSavedOnlyOnTheSystems()
+    {
+        var universe = NewUniverse();
+
+        string json = System.Text.Json.JsonSerializer.Serialize(universe.Factions[0], FileSaveService.WriteOptions);
+
+        Assert.DoesNotContain("Owned", json); // a faction does not list its systems, so the two can never disagree
+        Assert.Contains("\"Name\": \"The Imperium of Man\"", json);
+        Assert.Contains("\"Theme\": \"Human\"", json);
+        Assert.Contains("\"MapColor\"", json);
+    }
+
+    [Fact]
+    public void FactionsWithAndWithoutAHome_AndEachSystemsFaction_SurviveASaveAndLoad()
     {
         string path = Path.Combine(Path.GetTempPath(), $"su-factions-{Guid.NewGuid():N}.json");
         try
         {
             var universe = NewUniverse();
+            string neighbour = universe.StarSystemNodes.Single(n => n.IsHome).SystemConnectionIds.First();
+            var settled = new Faction { FactionId = "settled", Name = "Settled", Theme = FactionTheme.Corporate, HomeSystemId = neighbour, MapColor = new(1, 2, 3) };
+            var young = new Faction { FactionId = "young", Name = "Young", Theme = FactionTheme.Pirate }; // no home yet
+            universe.FactionRegistry.AddFaction(settled);
+            universe.FactionRegistry.AddFaction(young);
+            universe.FactionRegistry.Claim(settled, neighbour);
+            string third = universe.StarSystemNodes.First(n => n.SystemId != neighbour && !n.IsHome).SystemId;
+            universe.FactionRegistry.Claim(young, third);
             new FileSaveService(path).Save(universe);
 
             var loaded = new FileSaveService(path).LoadAll().Single();
 
-            var imperium = Assert.Single(loaded.Factions);
-            Assert.Equal(universe.Factions[0].FactionId, imperium.FactionId);
-            Assert.Equal(universe.Factions[0].MapColor, imperium.MapColor);
-            Assert.Equal(SolId(universe), imperium.HomeSystemId);
-            Assert.Equal(universe.Factions[0].OwnedSystemIds, imperium.OwnedSystemIds);
+            Assert.Equal(new[] { Faction.ImperiumId, "settled", "young" }, loaded.Factions.Select(f => f.FactionId));
+            var loadedSettled = loaded.Factions.Single(f => f.FactionId == "settled");
+            Assert.Equal("Settled", loadedSettled.Name);
+            Assert.Equal(neighbour, loadedSettled.HomeSystemId);
+            Assert.Equal(FactionTheme.Corporate, loadedSettled.Theme);
+            Assert.Equal(new Strange_Universe.Game.Helpers.Rgba(1, 2, 3), loadedSettled.MapColor);
+            Assert.Equal("Young", loaded.Factions.Single(f => f.FactionId == "young").Name);
+            Assert.Null(loaded.Factions.Single(f => f.FactionId == "young").HomeSystemId);
+            Assert.Equal(FactionTheme.Pirate, loaded.Factions.Single(f => f.FactionId == "young").Theme);
+            Assert.Equal(universe.StarSystemNodes.Select(n => (n.SystemId, n.FactionId)), loaded.StarSystemNodes.Select(n => (n.SystemId, n.FactionId)));
+            Assert.Equal("young", loaded.FactionRegistry.OwnerOf(third).FactionId);
+            Assert.Equal(universe.FactionRegistry.SystemsOf(universe.Factions[0]).OrderBy(id => id), loaded.FactionRegistry.SystemsOf(loaded.Factions[0]).OrderBy(id => id));
         }
         finally { File.Delete(path); }
     }
 
     [Fact]
-    public void LoadingDropsUnknownSystems_AndKeepsTheFirstClaimOfADuplicate()
+    public void FactionIds_AreShortNumbers_CountingUpFromTheImperium_AndNeverRepeat()
     {
         var universe = NewUniverse();
-        string sol = SolId(universe);
-        var second = new Faction { FactionId = "second", Name = "Second", HomeSystemId = sol, OwnedSystemIds = { sol } };
-        universe.Factions[0].OwnedSystemIds.Add("a system that is not there");
-        universe.Factions.Add(second);
-        universe.Factions = universe.Factions;
+        Assert.Equal("1", Faction.ImperiumId);
 
-        universe.Generate(null);
+        var ids = new List<string>();
+        for (int i = 0; i < 12; i++)
+        {
+            var faction = new Faction { FactionId = universe.FactionRegistry.NextFactionId(), Name = "F" };
+            universe.FactionRegistry.AddFaction(faction);
+            ids.Add(faction.FactionId);
+        }
 
-        Assert.Contains(sol, universe.Factions[0].OwnedSystemIds);
-        Assert.DoesNotContain("a system that is not there", universe.Factions[0].OwnedSystemIds);
-        Assert.Empty(second.OwnedSystemIds);
-        Assert.Same(universe.Factions[0], universe.FactionRegistry.OwnerOf(sol));
+        Assert.Equal(Enumerable.Range(2, 12).Select(n => n.ToString()), ids);
+        Assert.DoesNotContain(ids, id => id.Contains(' ') || id.Contains("faction", StringComparison.OrdinalIgnoreCase));
     }
 }

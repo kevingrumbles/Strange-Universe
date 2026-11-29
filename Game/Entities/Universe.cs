@@ -48,14 +48,7 @@ public class Universe : IDisposable
         var system = StarSystem.Create(node, this, _assets);
 
         // Expand the galaxy around a node only the first time it is entered.
-        if (!node.Discovered)
-        {
-            node.Discovered = true;
-            int known = StarSystemNodes.Count;
-            Galaxy.GenerateConnections(node, system.SystemConnectionCount, Seed);
-            foreach (var created in StarSystemNodes.Skip(known).ToList())
-                EventController.StarSystemSpawnEvent(created);
-        }
+        Discover(node, system.SystemConnectionCount);
 
         system.AttachAssets();
 
@@ -65,6 +58,40 @@ public class Universe : IDisposable
         Player.RefillShield(); // shields are always full when the player loads into a system
         Events.Publish(new SystemEntered(_activeStarSystem));
         return _activeStarSystem;
+    }
+
+    /// <summary>Marks <paramref name="node"/> discovered and creates the systems it connects to, each given to a faction or not by a spawn event. Only the first time.</summary>
+    private void Discover(StarSystemNode node, int connectionCount)
+    {
+        if (node.Discovered) return;
+
+        node.Discovered = true;
+        GrowAndSpawn(() => Galaxy.GenerateConnections(node, connectionCount, Seed));
+        EnsureFrontier();
+    }
+
+    /// <summary>Lets <paramref name="grow"/> add systems to the galaxy, then runs the spawn event for each one it created.</summary>
+    private void GrowAndSpawn(Action grow)
+    {
+        int known = StarSystemNodes.Count;
+        grow();
+        foreach (var created in StarSystemNodes.Skip(known).ToList())
+            EventController.StarSystemSpawnEvent(created);
+    }
+
+    /// <summary>How many systems are added when every system has been discovered.</summary>
+    public const int NewSystemsWhenExhausted = 8;
+
+    /// <summary>
+    /// Makes sure there is always something left to discover. When every system has been discovered (the last was just explored, or a save was loaded
+    /// like that), <see cref="NewSystemsWhenExhausted"/> new systems are added on the edge of the map, joined to the edge systems with the fewest connections.
+    /// </summary>
+    private void EnsureFrontier()
+    {
+        if (StarSystemNodes.Count == 0 || StarSystemNodes.Any(n => !n.Discovered))
+            return;
+
+        GrowAndSpawn(() => Galaxy.GrowEdge(NewSystemsWhenExhausted, Seed));
     }
 
     /// <summary>
@@ -87,7 +114,7 @@ public class Universe : IDisposable
     public List<StarSystemNode> StarSystemNodes
     {
         get => _starSystemNodes;
-        set { _starSystemNodes = value ?? new(); _galaxy = null; }
+        set { _starSystemNodes = value ?? new(); _galaxy = null; _factionRegistry = null; }
     }
 
     /// <summary>Indexed view over <see cref="StarSystemNodes"/> with connection generation.</summary>
@@ -111,7 +138,7 @@ public class Universe : IDisposable
 
     /// <summary>Who owns which system, over <see cref="Factions"/>.</summary>
     [JsonIgnore]
-    public FactionRegistry FactionRegistry => _factionRegistry ??= new FactionRegistry(_factions);
+    public FactionRegistry FactionRegistry => _factionRegistry ??= new FactionRegistry(_factions, Galaxy);
 
     /// <summary>
     /// Every universe has the Imperium of Man, with Sol as its home. It is made here when there is none: for a new universe and for a save made before factions.
@@ -121,10 +148,10 @@ public class Universe : IDisposable
         var sol = StarSystemNodes.FirstOrDefault(n => n.IsHome);
         if (Factions.Count == 0 && sol != null)
         {
-            Factions.Add(Faction.Imperium(sol.SystemId));
-            _factionRegistry = null;
+            var imperium = Faction.Imperium(sol.SystemId);
+            FactionRegistry.AddFaction(imperium);
+            FactionRegistry.Claim(imperium, sol.SystemId);
         }
-        FactionRegistry.RemoveUnknownSystems(Galaxy);
     }
 
     public const int NebulaPoolSize = 6;
@@ -177,7 +204,7 @@ public class Universe : IDisposable
     }
 
     /// <summary>The credits a new player starts with.</summary>
-    public const int StartingCredits = 1000;
+    public const int StartingCredits = 100000;
 
     public Universe() { }
     public Universe(string name, string seed = null) : this()
@@ -295,6 +322,14 @@ public class Universe : IDisposable
         if (!Player.CanAfford(item.Price))
             return Refuse("Not enough credits");
 
+        if (item is SingleUseComponent singleUse) // used up at once, never installed
+        {
+            Player.Credits -= item.Price;
+            Post($"Bought {item.EquipmentName}");
+            singleUse.Use(this);
+            return true;
+        }
+
         switch (Player.Install(item)) // adds it only if it fits
         {
             case InstallCheck.NoSlot: return Refuse($"No free slot for {item.EquipmentName}");
@@ -304,6 +339,23 @@ public class Universe : IDisposable
         Player.Credits -= item.Price;
         Post($"Bought {item.EquipmentName}");
         return true;
+    }
+
+    /// <summary>
+    /// Discovers up to <paramref name="count"/> systems, each the nearest undiscovered one to the player's current system, as if the player had entered it: the connections a discovery
+    /// creates can be nearer than the systems that were next in line, so each one is picked after the one before it is done.
+    /// </summary>
+    public void ScanSystems(int count)
+    {
+        int discovered = 0;
+        while (discovered < count
+               && Galaxy.ClosestUnknownSystems(Player.CurrentStarSystemID, 1).FirstOrDefault() is { } node)
+        {
+            Discover(node, StarSystemGenerator.Generate(node, NebulaPoolSize).SystemConnectionCount);
+            discovered++;
+        }
+
+        Post($"Discovered {discovered} systems");
     }
 
     /// <summary>
@@ -391,6 +443,7 @@ public class Universe : IDisposable
 
         StarSystemNode start = ResolveStartNode();
         EnsureImperium();
+        EnsureFrontier();
         _nebulaWanted = assets != null && !Settings.PauseNebulaGeneration;
         _nebulaStartIndex = _nebulaWanted ? StarSystemGenerator.NebulaIndexFor(start.SystemId, NebulaPoolSize) : -1;
         _shipPreloadPending = assets != null;
