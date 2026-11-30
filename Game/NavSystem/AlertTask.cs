@@ -143,7 +143,9 @@ namespace Strange_Universe.Game.NavSystem
                 Complete(); // the ship has jumped away
         }
 
-        /// <summary>The closest ship this one considers hostile that is still in the world. Destroyed ones are forgotten.</summary>
+        /// <summary>
+        /// The closest hostile ship (one that attacked it, or an enemy of its faction, which is flagged the same way) that is still in the world. Destroyed ones are forgotten.
+        /// </summary>
         private Ship NearestHostile()
         {
             if (World == null) return null;

@@ -25,7 +25,7 @@ public class SpriteRenderer
     /// <summary>Red for a ship that is hostile to the player, otherwise yellow if its current task is aggressive and blue if it is defensive.</summary>
     internal static Color NpcMinimapColor(Ship npc, Ship player)
     {
-        if (npc.IsHostileTo(player))
+        if (npc.TreatsAsHostile(player))
             return HostileShipColor;
 
         var task = npc.Navigator.ActiveTask;
@@ -873,6 +873,15 @@ public class SpriteRenderer
             _spriteBatch.DrawString(_font, nameText,
                 new Vector2(nameX, currentY + 1),
                 new Color(220, 220, 220), 0f, Vector2.Zero, FontScale, SpriteEffects.None, 0f);
+
+            // The faction the ship serves, under its name in the faction's colour
+            if (target is Nonplayer { FactionId: not null } npcTarget && universe.FactionRegistry.Find(npcTarget.FactionId) is { } serves)
+            {
+                Vector2 factionSize = _font.MeasureString(serves.Name) * FontScale;
+                _spriteBatch.DrawString(_font, serves.Name,
+                    new Vector2(mapLeft + (MapSize - factionSize.X) / 2f, currentY + 1 + nameSize.Y),
+                    new Color(serves.MapColor.R, serves.MapColor.G, serves.MapColor.B), 0f, Vector2.Zero, FontScale, SpriteEffects.None, 0f);
+            }
 
             // Hull -- bottom left, flush to bottom of section, drawn over splash
             string hullText = $"Hull: {target.CurrentHullPercentage:F0}%";

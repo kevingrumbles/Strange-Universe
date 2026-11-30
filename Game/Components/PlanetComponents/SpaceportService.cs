@@ -44,7 +44,17 @@ public abstract class SpaceportService
 /// </summary>
 public sealed class EquipmentBayService : SpaceportService
 {
-    public EquipmentBayService(IEnumerable<EquipmentComponent> stock) => Stock = Ordered(stock);
+    public EquipmentBayService(IEnumerable<EquipmentComponent> stock, IEnumerable<EquipmentComponent> testStock = null)
+    {
+        Stock = Ordered(stock);
+        TestStock = Ordered(testStock ?? Array.Empty<EquipmentComponent>());
+    }
+
+    /// <summary>Items for sale only in test mode.</summary>
+    public List<EquipmentComponent> TestStock { get; }
+
+    /// <summary>What is listed now: the stock, and in test mode the test items after it.</summary>
+    private List<EquipmentComponent> Listed(Universe universe) => universe.Settings.TestMode ? Stock.Concat(TestStock).ToList() : Stock;
 
     /// <summary>What is for sale, by kind of equipment and then by grade, the highest last. These are display copies; what a buyer gets is a clone.</summary>
     public List<EquipmentComponent> Stock { get; }
@@ -65,7 +75,7 @@ public sealed class EquipmentBayService : SpaceportService
         var limits = universe.Player.ShipType.Limits;
         var rows = new List<string>();
 
-        foreach (var item in Stock)
+        foreach (var item in Listed(universe))
         {
             rows.Add(item is SingleUseComponent
                 ? $"{item.EquipmentName}   {item.Price} cr   single use"
@@ -80,14 +90,15 @@ public sealed class EquipmentBayService : SpaceportService
     public override void Choose(Universe universe, int row)
     {
         if (row < 0) return;
-        if (row < Stock.Count)
+        var listed = Listed(universe);
+        if (row < listed.Count)
         {
-            universe.BuyEquipment(Stock[row].Clone());
+            universe.BuyEquipment(listed[row].Clone());
             return;
         }
 
         var sellable = Sellable(universe);
-        int sell = row - Stock.Count;
+        int sell = row - listed.Count;
         if (sell < sellable.Count)
             universe.SellEquipment(sellable[sell]);
     }

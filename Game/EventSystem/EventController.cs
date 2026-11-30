@@ -14,13 +14,23 @@ namespace Strange_Universe.Game.EventSystem;
 /// does its own randomising: <see cref="ShipSpawnEvent"/> when a system is entered, <see cref="RandomSystemEvent"/> now and then while in it and
 /// <see cref="StarSystemSpawnEvent"/> when a star system is created. Every roll is truly random: one generator, not seeded, so no two sessions play out alike.
 /// </summary>
-public class EventController
+public partial class EventController
 {
     // The chance, in percent, of each ship spawn. They are tried in order and each takes its share of the roll (0-99): the first one whose
     // number is above the roll happens, so a later chance is a cumulative one (scouted: 100 means "everything the earlier ones did not take").
     private const double NpcTestProbability = 0;      // normally never; always in test mode (GameSettings.TestMode)
-    private const double DefendedProbability = 30;
+    private static double DefendedProbabilityFor(SystemControl control) => control switch
+    {
+        SystemControl.Secure => 45,      // a held system is guarded
+        SystemControl.Unclaimed => 10,   // nobody guards it
+        SystemControl.Pressured => 35,
+        SystemControl.Contested => 25,
+        _ => 15,                         // about to fall: the guard has been spent
+    };
     private const double ScoutedProbability = 100;
+
+    /// <summary>The share of the ships in a system held by a faction that are not of it (independents passing through).</summary>
+    public const double UnaffiliatedShare = 0.1;
 
     /// <summary>The chance of a random system event, added for every second since the last one. It is rolled once a second, so an event comes about a minute after the last.</summary>
     public const double RandomEventChancePerSecond = 0.0005;
@@ -58,13 +68,14 @@ public class EventController
         // share is everything: every system spawn is the test event.
         double npcTestProbability = _universe.Settings.TestMode ? 100 : NpcTestProbability;
         int roll = (int)(_random.NextDouble() * 100);
+        double defendedProbability = DefendedProbabilityFor(system.Node.Control);
         if (roll < npcTestProbability)
         {
             SpawnNpcTest(system);
         }
-        else if (roll < DefendedProbability)
+        else if (roll < defendedProbability)
         {
-            _universe.Post($"A Defended System has been discovered! {roll}/{DefendedProbability}");
+            _universe.Post($"A Defended System has been discovered! {roll}/{defendedProbability}");
             SpawnDefended(system);
         }
         else if (roll < ScoutedProbability)
@@ -77,17 +88,57 @@ public class EventController
     /// <summary>The chance of a random system event <paramref name="secondsSinceLastEvent"/> seconds after the last one: it grows until the event happens.</summary>
     public static double RandomEventChance(float secondsSinceLastEvent) => Math.Clamp(secondsSinceLastEvent * RandomEventChancePerSecond, 0, 1);
 
+    /// <summary>What can happen in a system now and then: a merchant arrives, a neighbouring faction scouts an unclaimed system, or a highly aggressive faction raids.</summary>
+    private enum SystemEvent { Merchant, Scout, Raid }
+
     /// <summary>
-    /// Rolls for a random event in <paramref name="system"/> (a merchant arriving). The chance grows with <paramref name="secondsSinceLastEvent"/>; the
-    /// caller keeps that time, calls this once a second and resets it when this returns true.
+    /// Rolls for a random event in <paramref name="system"/> (a merchant arriving, a scout of a neighbouring faction or a raiding party). The chance grows with
+    /// <paramref name="secondsSinceLastEvent"/>; the caller keeps that time, calls this once a second and resets it when this returns true.
     /// </summary>
     public bool RandomSystemEvent(StarSystem system, float secondsSinceLastEvent)
     {
         if (_random.NextDouble() >= RandomEventChance(secondsSinceLastEvent))
             return false;
 
-        SpawnMerchant(system);
+        var options = new List<(SystemEvent, double)>();
+        if (system.Planets.Count > 0) options.Add((SystemEvent.Merchant, 3));
+        if (CanBeScouted(system.Node)) options.Add((SystemEvent.Scout, 2));
+        var raider = RaidingFaction(system.Node);
+        if (raider != null) options.Add((SystemEvent.Raid, raider.Aggression - RaidMinAggression + 1));
+
+        if (options.Count == 0)
+            return true;
+
+        switch (Pick(options))
+        {
+            case SystemEvent.Merchant: SpawnMerchant(system); break;
+            case SystemEvent.Scout: SpawnScout(system); break;
+            case SystemEvent.Raid: SpawnRaid(system, raider); break;
+        }
         return true;
+    }
+
+    /// <summary>A faction needs at least this aggression to raid; the more aggressive it is, the likelier a raid.</summary>
+    public const int RaidMinAggression = 2;
+
+    /// <summary>A highly aggressive faction that owns a system next to <paramref name="node"/>, which may send a raiding party into it. Raiders never come to the faction's own systems: only to unclaimed ones or another faction's. If several qualify, either.</summary>
+    private Faction RaidingFaction(StarSystemNode node) =>
+        NeighbourOwners(node).Where(faction => faction.Aggression >= RaidMinAggression && faction.FactionId != node.FactionId).Distinct().ToList() is { Count: > 0 } candidates
+            ? candidates[_random.Next(candidates.Count)] : null;
+
+    /// <summary>An unclaimed system with a faction next to it, which that faction may send a scout to.</summary>
+    private bool CanBeScouted(StarSystemNode node) => node.FactionId == null && NeighbourOwners(node).Count > 0;
+
+    /// <summary>
+    /// Whose a new ship in <paramref name="node"/> is (null for no faction). In a system being fought over it is the challenger's with a chance that grows with
+    /// the stage of the challenge, the incumbent's otherwise. The incumbent's ships are mostly its own, with <see cref="UnaffiliatedShare"/> of them unaffiliated;
+    /// a system that is unclaimed, or only being expanded into, has no incumbent, so those are unaffiliated.
+    /// </summary>
+    private string FactionFor(StarSystemNode node)
+    {
+        if (node.ChallengerId != null && _random.NextDouble() < (double)node.ChallengeStage / (FactionRegistry.MaxChallengeStage + 1))
+            return node.ChallengerId;
+        return node.FactionId != null && _random.NextDouble() >= UnaffiliatedShare ? node.FactionId : null;
     }
 
     // -- Star system spawns -----------------------------------------------------------
@@ -205,12 +256,15 @@ public class EventController
     private void FoundFaction(StarSystemNode node)
     {
         var theme = Pick(FactionThemes);
+        var (minAggression, maxAggression) = Faction.AggressionRange(theme);
         var faction = new Faction
         {
             FactionId = _universe.FactionRegistry.NextFactionId(),
             Theme = theme,
+            Aggression = _random.Next(minAggression, maxAggression + 1),
             Name = NameGenerator.GenerateFactionName(theme, random: _random),
             MapColor = FactionColors.Next(_universe.Factions.Select(other => other.MapColor), _random),
+            HostileFactionIds = theme == FactionTheme.Pirate ? new HashSet<string> { Faction.PlayerId } : new(), // pirates prey on players
         };
         _universe.FactionRegistry.AddFaction(faction);
         _universe.FactionRegistry.Claim(faction, node.SystemId);
@@ -266,12 +320,13 @@ public class EventController
         }
     }
 
-    /// <summary>A guard orbiting every planet, and five patrols.</summary>
+    /// <summary>A guard orbiting every planet, and five patrols. Each is of a faction as <see cref="FactionFor"/> decides.</summary>
     private void SpawnDefended(StarSystem system)
     {
         foreach (var planet in system.Planets)
         {
             var guard = new Nonplayer(npcId: $"Npc_defender_{system.Npcs.Count + 1}", shipType: new Frigate(), jumpSpawn: false, npcName: "Defending Frigate");
+            guard.FactionId = FactionFor(system.Node);
             guard.EnqueueNavTask(new GuardTask(guard, planet.Position, planet.Radius * 2));
             system.AddNpc(guard);
         }
@@ -279,13 +334,28 @@ public class EventController
             SpawnPatrol(system);
     }
 
-    /// <summary>An interceptor arriving by jump that patrols three to five random points outside the asteroid belt.</summary>
+    /// <summary>An interceptor (of a faction as <see cref="FactionFor"/> decides) arriving by jump that patrols three to five random points outside the asteroid belt.</summary>
     private void SpawnPatrol(StarSystem system)
     {
         var npc = new Nonplayer(npcId: $"Npc_patroler_{system.Npcs.Count + 1}", shipType: new Interceptor(), jumpSpawn: true, npcName: "Patrolling Interceptor");
-        var patrolPoints = Enumerable.Range(0, _random.Next(3, 6)).Select(_ => system.Spatial.GetRandomSafeLocationOutsideAsteroidBelt(_random)).ToList();
-        npc.EnqueueNavTask(new PatrolTask(npc, patrolPoints));
+        npc.FactionId = FactionFor(system.Node);
+        npc.EnqueueNavTask(RandomPatrol(system, npc));
         system.AddNpc(npc);
+    }
+
+    private PatrolTask RandomPatrol(StarSystem system, Nonplayer npc) =>
+        new(npc, Enumerable.Range(0, _random.Next(3, 6)).Select(_ => system.Spatial.GetRandomSafeLocationOutsideAsteroidBelt(_random)).ToList());
+
+    /// <summary>Two to four frigates of <paramref name="faction"/> arrive by jump and patrol, hostile to every ship in the system that is not of the faction.</summary>
+    private void SpawnRaid(StarSystem system, Faction faction)
+    {
+        for (int i = _random.Next(2, 5); i > 0; i--)
+        {
+            var raider = new Nonplayer(npcId: $"Npc_raider_{system.Npcs.Count + 1}", shipType: new Frigate(), jumpSpawn: true, npcName: "Raiding Frigate") { FactionId = faction.FactionId, IsRaider = true };
+            raider.EnqueueNavTask(RandomPatrol(system, raider));
+            system.AddNpc(raider);
+        }
+        _universe.Post($"A raiding party of {faction.Name} has arrived in the system!");
     }
 
     /// <summary>A merchant that arrives, docks at a planet and leaves again. Does nothing in a system with no planets.</summary>
@@ -295,9 +365,23 @@ public class EventController
 
         ShipStats cargoShip = _random.Next(3) switch { 0 => new Hauler(), 1 => new Courier(), _ => new Freighter() };
         var merchant = new Nonplayer(npcId: $"Npc_merchant_{system.Npcs.Count + 1}", shipType: cargoShip, jumpSpawn: true, npcName: $"Merchant {cargoShip.ShipTypeName}");
+        merchant.FactionId = FactionFor(system.Node);
         merchant.EnqueueNavTask(new DockTask(merchant, system.Planets[_random.Next(system.Planets.Count)].Position));
         merchant.EnqueueNavTask(new JumpTask(merchant));
         system.AddNpc(merchant);
         _universe.Post("A merchant ship has arrived in the system. It is looking for a place to dock and trade.");
+    }
+
+    /// <summary>A courier of a faction next to the unclaimed system arrives, looks over a planet (if there is one) and leaves again.</summary>
+    private void SpawnScout(StarSystem system)
+    {
+        var neighbours = NeighbourOwners(system.Node);
+        var faction = neighbours[_random.Next(neighbours.Count)];
+        var scout = new Nonplayer(npcId: $"Npc_scout_{system.Npcs.Count + 1}", shipType: new Courier(), jumpSpawn: true, npcName: "Scouting Courier") { FactionId = faction.FactionId };
+        if (system.Planets.Count > 0)
+            scout.EnqueueNavTask(new DockTask(scout, system.Planets[_random.Next(system.Planets.Count)].Position));
+        scout.EnqueueNavTask(new JumpTask(scout));
+        system.AddNpc(scout);
+        _universe.Post($"A scout of {faction.Name} has arrived in the system.");
     }
 }

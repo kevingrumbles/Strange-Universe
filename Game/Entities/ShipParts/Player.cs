@@ -14,6 +14,11 @@ public class Player : Ship
 {
     public string CurrentStarSystemID { get; set; }
 
+    /// <summary>The ids of the factions the player belongs to. Everyone is in the Player faction; others can be added. Saved.</summary>
+    public HashSet<string> FactionIds { get; set; } = new() { Faction.PlayerId };
+
+    [JsonIgnore] public override IEnumerable<string> Affiliations => FactionIds;
+
     private bool _located;
 
     /// <summary>The player's position in the system. Assigning it (the spawn does) marks the player as placed.</summary>

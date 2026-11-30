@@ -274,6 +274,10 @@ public class GalaxyMapRenderer
             if (isHovered && !isCurrent)
                 DrawRing(pos, NodeRadius + 4, 1, HoverColor * 0.9f);
 
+            // A system someone is pushing into wears the challenger's colour as a ring, thicker the further it has got
+            if (node.Discovered && universe.FactionRegistry.Find(node.ChallengerId) is { } challenger)
+                DrawRing(pos, NodeRadius + 2, node.ChallengeStage, ToColor(challenger.MapColor));
+
             // Filled node circle (an empty system, once known, is a ring)
             Color ownerColor = node.Discovered && universe.FactionRegistry.OwnerOf(node.SystemId) is { } owner ? ToColor(owner.MapColor) : NodeColor;
             Color nodeCol = isCurrent  ? CurrentColor

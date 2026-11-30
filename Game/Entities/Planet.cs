@@ -107,7 +107,7 @@ public class Planet : WorldBody
             new SpaceportService[]
             {
                 new RefuelService(), new RepairService(),
-                new EquipmentBayService(EquipmentCatalog.All),
+                new EquipmentBayService(EquipmentCatalog.All, EquipmentCatalog.TestItems),
                 new StarshipBayService(ShipStats.BuiltIn()),
                 new UndockService(),
             });

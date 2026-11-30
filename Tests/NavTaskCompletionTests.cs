@@ -41,6 +41,7 @@ public class NavTaskCompletionTests
 
         Assert.DoesNotContain(target.SystemId, universe.JumpRoute);
         Assert.Equal(4, player.CurrentFuelLevel);
+        Assert.Equal(1, universe.Turn); // the arrival moved the universe on
         Assert.False(nav.HasActiveTask);
         universe.Dispose();
     }

@@ -26,6 +26,9 @@ public class Universe : IDisposable
     public Player Player { get; set; }
     public string Seed { get; set; }
 
+    /// <summary>How many times the universe has moved on: once for every landing and every jump (see <see cref="AdvanceUniverse"/>).</summary>
+    public int Turn { get; set; }
+
     /// <summary>Runtime toggles supplied by the host; not persisted.</summary>
     [JsonIgnore] public GameSettings Settings { get; set; } = new();
 
@@ -141,9 +144,9 @@ public class Universe : IDisposable
     public FactionRegistry FactionRegistry => _factionRegistry ??= new FactionRegistry(_factions, Galaxy);
 
     /// <summary>
-    /// Every universe has the Imperium of Man, with Sol as its home. It is made here when there is none: for a new universe and for a save made before factions.
+    /// Every universe has the Imperium of Man, with Sol as its home, and the Player faction. Each is made here when missing: for a new universe and for a save made before them.
     /// </summary>
-    private void EnsureImperium()
+    private void EnsureDefaultFactions()
     {
         var sol = StarSystemNodes.FirstOrDefault(n => n.IsHome);
         if (Factions.Count == 0 && sol != null)
@@ -152,6 +155,8 @@ public class Universe : IDisposable
             FactionRegistry.AddFaction(imperium);
             FactionRegistry.Claim(imperium, sol.SystemId);
         }
+        if (FactionRegistry.Find(Faction.PlayerId) == null)
+            FactionRegistry.AddFaction(Faction.ForPlayers());
     }
 
     public const int NebulaPoolSize = 6;
@@ -248,6 +253,13 @@ public class Universe : IDisposable
 
     [JsonIgnore] public bool IsDocked => DockedAt != null;
 
+    /// <summary>The universe moves on one step: a landing or a completed jump. Factions spread and fight (see <see cref="EventController.UniverseEvent"/>).</summary>
+    public void AdvanceUniverse()
+    {
+        Turn++;
+        EventController.UniverseEvent();
+    }
+
     /// <summary>
     /// Docks the player at <paramref name="planet"/>, which must have a spaceport. The active star system is cleared (nothing in it survives; it is
     /// rebuilt on <see cref="Undock"/>), the player stops and keeps the position in the system they are saved with, and <see cref="PlayerDocked"/> is
@@ -269,6 +281,7 @@ public class Universe : IDisposable
         _activeStarSystem = null;
         Player.StarSystem = null;
 
+        AdvanceUniverse();
         Events.Publish(new PlayerDocked(planet));
     }
 
@@ -442,7 +455,7 @@ public class Universe : IDisposable
         _assets = assets;
 
         StarSystemNode start = ResolveStartNode();
-        EnsureImperium();
+        EnsureDefaultFactions();
         EnsureFrontier();
         _nebulaWanted = assets != null && !Settings.PauseNebulaGeneration;
         _nebulaStartIndex = _nebulaWanted ? StarSystemGenerator.NebulaIndexFor(start.SystemId, NebulaPoolSize) : -1;

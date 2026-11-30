@@ -83,6 +83,7 @@ namespace Strange_Universe.Game.NavSystem
 
             system.Universe.JumpRoute.Remove(_targetSystemId);
             Owner.CurrentFuelLevel--;
+            system.Universe.AdvanceUniverse();
         }
 
         /// <summary>

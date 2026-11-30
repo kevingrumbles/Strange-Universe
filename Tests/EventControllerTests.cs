@@ -124,7 +124,7 @@ public class EventControllerTests
         for (int i = 0; i < 200; i++)
             universe.EventController.EmptySystemSpawn(node);
 
-        Assert.Single(universe.Factions);
+        Assert.Equal(2, universe.Factions.Count); // the Imperium and the Players
         Assert.Null(node.FactionId);
         Assert.Equal(SystemType.Empty, node.SystemType);
     }
@@ -149,7 +149,7 @@ public class EventControllerTests
         }
 
         Assert.InRange(founded, 60, 140);
-        Assert.Equal(founded + 1, universe.Factions.Count);
+        Assert.Equal(founded + 2, universe.Factions.Count); // and the Imperium and the Players
         Assert.Equal(universe.Factions.Count, universe.Factions.Select(f => f.FactionId).Distinct().Count());
     }
 
@@ -352,7 +352,7 @@ public class EventControllerTests
         for (int i = 0; i < 400; i++)
             universe.EventController.CoreSystemSpawn(AddNode(universe, $"far_{i}", "nowhere"));
 
-        var founded = universe.Factions.Skip(1).ToList();
+        var founded = universe.Factions.Where(f => f.FactionId is not (Faction.ImperiumId or Faction.PlayerId)).ToList();
         Assert.All(founded, faction => Assert.False(string.IsNullOrWhiteSpace(faction.Name)));
         Assert.True(founded.Select(f => f.Theme).Distinct().Count() >= 4);
         Assert.True(founded.Count(f => f.Theme == FactionTheme.Human) > founded.Count(f => f.Theme == FactionTheme.Alien));

@@ -30,6 +30,9 @@ public class FactionRegistry
             else
                 node.FactionId = null;
         }
+
+        foreach (var node in galaxy.Nodes.Where(node => node.ChallengerId != null && !_byId.ContainsKey(node.ChallengerId)))
+            ClearChallenge(node);
     }
 
     private HashSet<string> Owned(string factionId)
@@ -67,5 +70,83 @@ public class FactionRegistry
 
         node.FactionId = faction.FactionId;
         Owned(faction.FactionId).Add(systemId);
+        ClearChallenge(node);
+    }
+
+    // -- Power ------------------------------------------------------------------
+
+    /// <summary>How strong a faction is: its kind's factor (see <see cref="Faction.PowerFactor"/>) times one more than the systems it owns. Derived, so it can never disagree with ownership.</summary>
+    public double PowerOf(Faction faction) => Faction.PowerFactor(faction.Theme) * (1 + SystemsOf(faction).Count);
+
+    /// <summary>The faction with <paramref name="factionId"/>; null when there is none.</summary>
+    public Faction Find(string factionId) => factionId != null && _byId.TryGetValue(factionId, out var faction) ? faction : null;
+
+    // -- Challenges -------------------------------------------------------------
+    // A system moves from one faction to another in stages: a challenger gains a stage at a time (Challenge) and a defender pushes it back (Retreat).
+    // Past MaxChallengeStage the challenger takes the system. All of it is kept on the system itself.
+
+    /// <summary>The last stage a challenger can hold; one more step takes the system.</summary>
+    public const int MaxChallengeStage = 3;
+
+    /// <summary>
+    /// A capital cannot be challenged while its faction owns other systems; when it is the last one it can, and losing it ends the faction.
+    /// </summary>
+    public bool IsProtected(StarSystemNode node) =>
+        OwnerOf(node.SystemId) is { } owner && owner.HomeSystemId == node.SystemId && SystemsOf(owner).Count > 1;
+
+    /// <summary>
+    /// Moves <paramref name="challenger"/> forward <paramref name="stages"/> stages on <paramref name="systemId"/>. A different faction that is already challenging it
+    /// is pushed back first. Past <see cref="MaxChallengeStage"/> the challenger takes the system. Returns true when it did.
+    /// </summary>
+    public bool Challenge(Faction challenger, string systemId, int stages = 1)
+    {
+        var node = _galaxy.FindById(systemId) ?? throw new ArgumentException("That system is not in the galaxy.", nameof(systemId));
+        if (node.FactionId == challenger.FactionId)
+            return false;
+
+        if (node.ChallengerId != null && node.ChallengerId != challenger.FactionId)
+        {
+            Retreat(node, stages);
+            return false;
+        }
+
+        node.ChallengerId = challenger.FactionId;
+        node.ChallengeStage += stages;
+        if (node.ChallengeStage <= MaxChallengeStage)
+            return false;
+
+        Claim(challenger, systemId);
+        return true;
+    }
+
+    /// <summary>Pushes whoever is challenging <paramref name="node"/> back <paramref name="stages"/> stages; with none left, the challenge is over.</summary>
+    public void Retreat(StarSystemNode node, int stages = 1)
+    {
+        node.ChallengeStage = Math.Max(node.ChallengeStage - stages, 0);
+        if (node.ChallengeStage == 0)
+            node.ChallengerId = null;
+    }
+
+    private static void ClearChallenge(StarSystemNode node)
+    {
+        node.ChallengerId = null;
+        node.ChallengeStage = 0;
+    }
+
+    // -- Hostility --------------------------------------------------------------
+
+    /// <summary>Whether two parties (faction ids, or <see cref="Faction.PlayerId"/>) are hostile to each other. Hostility goes both ways.</summary>
+    public bool IsHostile(string a, string b) =>
+        a != null && b != null && (Find(a)?.HostileFactionIds.Contains(b) == true || Find(b)?.HostileFactionIds.Contains(a) == true);
+
+    /// <summary>Makes <paramref name="faction"/> and <paramref name="targetId"/> (a faction id or <see cref="Faction.PlayerId"/>) hostile to each other. It is listed on <paramref name="faction"/> only; the other side need not list it back. A faction is never hostile to itself. Returns true when that is new.</summary>
+    public bool MakeHostile(Faction faction, string targetId) =>
+        targetId != null && targetId != faction.FactionId && !IsHostile(faction.FactionId, targetId) && faction.HostileFactionIds.Add(targetId);
+
+    /// <summary>Ends the hostility between <paramref name="faction"/> and <paramref name="targetId"/>.</summary>
+    public void MakePeace(Faction faction, string targetId)
+    {
+        faction.HostileFactionIds.Remove(targetId);
+        Find(targetId)?.HostileFactionIds.Remove(faction.FactionId);
     }
 }

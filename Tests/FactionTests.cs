@@ -23,7 +23,8 @@ public class FactionTests
     {
         var universe = NewUniverse();
 
-        var imperium = Assert.Single(universe.Factions);
+        Assert.Equal(new[] { Faction.ImperiumId, Faction.PlayerId }, universe.Factions.Select(f => f.FactionId));
+        var imperium = universe.Factions[0];
         Assert.Equal("The Imperium of Man", imperium.Name);
         Assert.Equal(SolId(universe), imperium.HomeSystemId);
         var owned = universe.FactionRegistry.SystemsOf(imperium);
@@ -60,7 +61,8 @@ public class FactionTests
         universe.Factions = new List<Faction>(); // as loaded from a save made before factions
         universe.Generate(null);
 
-        Assert.Equal(SolId(universe), Assert.Single(universe.Factions).HomeSystemId);
+        Assert.Equal(SolId(universe), universe.Factions.Single(f => f.FactionId == Faction.ImperiumId).HomeSystemId);
+        Assert.NotNull(universe.FactionRegistry.Find(Faction.PlayerId));
         Assert.Equal(Faction.ImperiumId, universe.Galaxy.FindById(SolId(universe)).FactionId);
     }
 
@@ -109,7 +111,7 @@ public class FactionTests
 
             var loaded = new FileSaveService(path).LoadAll().Single();
 
-            Assert.Equal(new[] { Faction.ImperiumId, "settled", "young" }, loaded.Factions.Select(f => f.FactionId));
+            Assert.Equal(new[] { Faction.ImperiumId, Faction.PlayerId, "settled", "young" }, loaded.Factions.Select(f => f.FactionId));
             var loadedSettled = loaded.Factions.Single(f => f.FactionId == "settled");
             Assert.Equal("Settled", loadedSettled.Name);
             Assert.Equal(neighbour, loadedSettled.HomeSystemId);

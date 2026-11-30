@@ -17,6 +17,25 @@ public enum SystemType
     Empty,
 }
 
+/// <summary>How firmly a system is held, or how far a challenger has got with it.</summary>
+public enum SystemControl
+{
+    /// <summary>Nobody owns it and nobody is pushing in.</summary>
+    Unclaimed,
+
+    /// <summary>Owned and not challenged.</summary>
+    Secure,
+
+    /// <summary>A challenger has made a first move.</summary>
+    Pressured,
+
+    /// <summary>The challenger is well established.</summary>
+    Contested,
+
+    /// <summary>One more step and the challenger takes it.</summary>
+    Falling,
+}
+
 public class StarSystemNode
 {
     public string SystemId { get; set; }
@@ -28,6 +47,17 @@ public class StarSystemNode
 
     /// <summary>The id of the faction that owns the system; null when it is unclaimed. The only place ownership is saved, so a system cannot have two owners; read and change it through <see cref="FactionRegistry"/>.</summary>
     public string FactionId { get; set; }
+
+    /// <summary>The faction pushing into this system, with <see cref="ChallengeStage"/> saying how far it has got: it is expanding into an unclaimed system or attacking an owned one. Null when nobody is. Change it through <see cref="FactionRegistry"/>.</summary>
+    public string ChallengerId { get; set; }
+
+    /// <summary>How far the challenger has got, 0 to <see cref="FactionRegistry.MaxChallengeStage"/>. Moving past the last stage gives the system to the challenger.</summary>
+    public int ChallengeStage { get; set; }
+
+    /// <summary>The state of the system's ownership, from <see cref="ChallengeStage"/>. It shapes what appears in the system.</summary>
+    [JsonIgnore] public SystemControl Control => ChallengerId == null
+        ? (FactionId == null ? SystemControl.Unclaimed : SystemControl.Secure)
+        : ChallengeStage switch { <= 1 => SystemControl.Pressured, 2 => SystemControl.Contested, _ => SystemControl.Falling };
 
     /// <summary>Name of the starting system; its layout is hand-tuned.</summary>
     public const string HomeName = "Sol";

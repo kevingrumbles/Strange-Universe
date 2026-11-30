@@ -342,6 +342,12 @@ internal static class EquipmentCatalog
         Grade         = 1,
     };
 
+    /// <summary>Items that are for sale only in test mode (see <see cref="GameSettings.TestMode"/>). They are not part of <see cref="All"/>.</summary>
+    public static IReadOnlyList<EquipmentComponent> TestItems => new EquipmentComponent[]
+    {
+        new UniverseTickerComponent { EquipmentName = "Universe Ticker", Price = 0, Grade = 1 },
+    };
+
     /// <summary>How to build each built-in item. Every call builds a new object, so nothing is ever shared.</summary>
     private static readonly Func<EquipmentComponent>[] Builders =
     {

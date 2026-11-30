@@ -80,7 +80,7 @@ public class NpcLoadoutTests
         a.MarkHostile(b);
         a.MarkHostile(b); // flagging twice does not duplicate
         Assert.True(a.IsHostileTo(b));
-        Assert.False(b.IsHostileTo(a)); // hostility is one-way until the other side is flagged too
+        Assert.True(b.IsHostileTo(a)); // a ship that is considered hostile is hostile to the one that considers it so
         Assert.Single(a.Hostiles);
 
         a.ForgetHostile(b);

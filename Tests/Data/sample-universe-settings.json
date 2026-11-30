@@ -4,6 +4,9 @@
     "Name": "Strife",
     "Player": {
       "CurrentStarSystemID": "37a2d42a-b4f7-476c-95c8-1215b2f225a2_Eastanisus",
+      "FactionIds": [
+        "player"
+      ],
       "ShipType": {
         "ShipTypeName": "Shuttle"
       },
@@ -28,6 +31,7 @@
       }
     },
     "Seed": "37a2d42a-b4f7-476c-95c8-1215b2f225a2",
+    "Turn": 0,
     "Factions": [
       {
         "FactionId": "1",
@@ -39,7 +43,23 @@
           "B": 50,
           "A": 255
         },
-        "HomeSystemId": "37a2d42a-b4f7-476c-95c8-1215b2f225a2_Sol"
+        "HomeSystemId": "37a2d42a-b4f7-476c-95c8-1215b2f225a2_Sol",
+        "Aggression": 2,
+        "HostileFactionIds": []
+      },
+      {
+        "FactionId": "player",
+        "Name": "Players",
+        "Theme": "Human",
+        "MapColor": {
+          "R": 90,
+          "G": 200,
+          "B": 255,
+          "A": 255
+        },
+        "HomeSystemId": null,
+        "Aggression": 0,
+        "HostileFactionIds": []
       }
     ],
     "StarSystemNodes": [
@@ -58,6 +78,8 @@
         },
         "Discovered": true,
         "SystemType": "Standard",
+        "ChallengerId": null,
+        "ChallengeStage": 0,
         "FactionId": "1"
       },
       {
@@ -73,6 +95,8 @@
         },
         "Discovered": true,
         "SystemType": "Standard",
+        "ChallengerId": null,
+        "ChallengeStage": 0,
         "FactionId": null
       },
       {
@@ -87,6 +111,8 @@
         },
         "Discovered": false,
         "SystemType": "Standard",
+        "ChallengerId": null,
+        "ChallengeStage": 0,
         "FactionId": null
       },
       {
@@ -101,6 +127,8 @@
         },
         "Discovered": false,
         "SystemType": "Standard",
+        "ChallengerId": null,
+        "ChallengeStage": 0,
         "FactionId": null
       },
       {
@@ -115,6 +143,8 @@
         },
         "Discovered": false,
         "SystemType": "Standard",
+        "ChallengerId": null,
+        "ChallengeStage": 0,
         "FactionId": null
       },
       {
@@ -129,6 +159,8 @@
         },
         "Discovered": false,
         "SystemType": "Standard",
+        "ChallengerId": null,
+        "ChallengeStage": 0,
         "FactionId": null
       }
     ]

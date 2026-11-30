@@ -226,7 +226,24 @@ public abstract class Ship : WorldBody
     /// <summary>Ships this ship treats as enemies (for example, ones that shot it). Not saved.</summary>
     [JsonIgnore] public IReadOnlyCollection<Ship> Hostiles => _hostiles;
 
-    public bool IsHostileTo(Ship other) => other != null && _hostiles.Contains(other);
+    /// <summary>Whether either ship has flagged the other as hostile: if one treats the other as a foe, so is it to that one.</summary>
+    public bool IsHostileTo(Ship other) => other != null && (_hostiles.Contains(other) || other._hostiles.Contains(this));
+
+    /// <summary>The ids of the factions this ship belongs to: one for an NPC of a faction, any number for the player's ship, none for a ship of no faction.</summary>
+    [JsonIgnore] public virtual IEnumerable<string> Affiliations => Array.Empty<string>();
+
+    /// <summary>
+    /// Whether a faction this ship belongs to and one <paramref name="other"/> belongs to are hostile to each other (see <see cref="Faction.HostileFactionIds"/>). An NPC treats such a ship exactly as one that shot it
+    /// (see <see cref="Nonplayer"/>).
+    /// </summary>
+    public virtual bool IsEnemyOf(Ship other)
+    {
+        var registry = StarSystem?.Universe?.FactionRegistry;
+        return other != null && registry != null && Affiliations.Any(mine => other.Affiliations.Any(theirs => registry.IsHostile(mine, theirs)));
+    }
+
+    /// <summary>Whether this ship counts <paramref name="other"/> as a foe for either reason.</summary>
+    public bool TreatsAsHostile(Ship other) => IsHostileTo(other) || IsEnemyOf(other);
 
     /// <summary>Flags <paramref name="other"/> as hostile. A ship is never hostile to itself.</summary>
     public void MarkHostile(Ship other)
