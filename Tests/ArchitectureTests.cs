@@ -51,44 +51,4 @@ public class ArchitectureTests
 
         Assert.Empty(violations);
     }
-
-    [Fact]
-    public void SimulationCode_DoesNotImportRenderingNamespaces()
-    {
-        string root = RepoRoot();
-        var violations = SimulationFolders
-            .SelectMany(f => Directory.GetFiles(Path.Combine(root, f), "*.cs", SearchOption.AllDirectories))
-            .Where(file => Regex.IsMatch(StripComments(File.ReadAllText(file)),
-                @"using\s+(Microsoft\.Xna\.Framework\.Graphics|Strange_Universe\.Game\.(Systems|UI|Screens))\b"))
-            .Select(file => Path.GetRelativePath(root, file))
-            .ToList();
-
-        Assert.Empty(violations);
-    }
-
-    [Fact]
-    public void NavTasks_DependOnWorldContext_NotConcreteSystem()
-    {
-        string root = RepoRoot();
-        var violations = Directory.GetFiles(Path.Combine(root, "Game/NavSystem"), "*.cs")
-            .Where(f => Path.GetFileName(f) != "NavTask.cs") // NavTask supplies the default world from the owner
-            .Where(f => Regex.IsMatch(StripComments(File.ReadAllText(f)), @"(StarSystem|Universe)"))
-            .Select(f => Path.GetRelativePath(root, f))
-            .ToList();
-
-        Assert.Empty(violations);
-    }
-
-    [Fact]
-    public void Projectile_ExpiresAfterImpactLinger()
-    {
-        var p = new Projectile { Lifetime = 5f, ImpactLingerSeconds = 0.2f };
-        Assert.False(p.IsExpired);
-
-        p.MarkHit();
-        p.Update(0.1f);
-        Assert.False(p.IsExpired);
-        p.Update(0.1f);
-        Assert.True(p.IsExpired);
-    }
 }

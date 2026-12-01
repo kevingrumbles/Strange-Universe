@@ -56,12 +56,6 @@ namespace Strange_Universe.Game.NavSystem
 
         public Vector2 Target => _target;
 
-        /// <summary>Seconds the ship holds station before the task completes.</summary>
-        public float HoldDuration => _holdDuration;
-
-        /// <summary>The point the ship holds at. Null until the first update fixes it from the ship's position.</summary>
-        public Vector2? HoldPoint => _holdPoint;
-
         public override void Update(float deltaTime)
         {
             if (Owner == null) return;

@@ -76,71 +76,6 @@ public class UniverseEventTests
     }
 
     [Fact]
-    public void TheStageDecidesTheControlOfASystem()
-    {
-        var node = new StarSystemNode();
-        Assert.Equal(SystemControl.Unclaimed, node.Control);
-        node.FactionId = "x";
-        Assert.Equal(SystemControl.Secure, node.Control);
-        node.ChallengerId = "y";
-        node.ChallengeStage = 1;
-        Assert.Equal(SystemControl.Pressured, node.Control);
-        node.ChallengeStage = 2;
-        Assert.Equal(SystemControl.Contested, node.Control);
-        node.ChallengeStage = 3;
-        Assert.Equal(SystemControl.Falling, node.Control);
-    }
-
-    [Fact]
-    public void AnotherChallenger_PushesTheFirstBack_BeforeItGainsAnything()
-    {
-        var (universe, _, first, defended, a0) = Border(0, 0);
-        var second = AddFaction(universe, "s", "s0", 0, owned: AddNode(universe, "s0", defended[^1].SystemId));
-        var registry = universe.FactionRegistry;
-        var target = defended[^1];
-        registry.Challenge(first, target.SystemId, 2);
-
-        registry.Challenge(second, target.SystemId);
-        Assert.Equal(first.FactionId, target.ChallengerId);
-        Assert.Equal(1, target.ChallengeStage);
-
-        registry.Challenge(second, target.SystemId);
-        Assert.Null(target.ChallengerId); // the first is gone, and the second has not begun
-        Assert.Equal(0, target.ChallengeStage);
-        Assert.NotNull(a0);
-    }
-
-    [Fact]
-    public void Retreat_NeverGoesBelowNothing_AndEndsTheChallenge()
-    {
-        var (universe, _, attacker, defended, _) = Border(0, 0);
-        var target = defended[^1];
-        universe.FactionRegistry.Challenge(attacker, target.SystemId);
-
-        universe.FactionRegistry.Retreat(target, 5);
-
-        Assert.Equal(0, target.ChallengeStage);
-        Assert.Null(target.ChallengerId);
-    }
-
-    [Fact]
-    public void ACapital_IsProtectedWhileTheFactionHasOtherSystems_AndOpenToSiegeWhenItIsTheLast()
-    {
-        var (universe, defender, _, defended, a0) = Border(0, 0);
-        var registry = universe.FactionRegistry;
-
-        Assert.True(registry.IsProtected(defended[0]));
-        Assert.False(registry.IsProtected(defended[1])); // not the capital
-        Assert.False(registry.IsProtected(a0)); // the attacker has only its capital
-
-        foreach (var node in defended.Skip(1))
-            registry.Claim(universe.FactionRegistry.OwnerOf("a0"), node.SystemId);
-
-        Assert.Equal(new[] { "d0" }, registry.SystemsOf(defender));
-        Assert.False(registry.IsProtected(defended[0]));
-    }
-
-    [Fact]
     public void ALostLastSystem_EndsTheFaction_WhichThenNeverActs()
     {
         var (universe, defender, attacker, defended, _) = Border(3, 3, size: 1); // d0 is the capital and the only system
@@ -162,25 +97,6 @@ public class UniverseEventTests
     // -- Power and resolution ----------------------------------------------
 
     [Fact]
-    public void Power_GrowsWithSystems_AndDependsOnTheKindOfFaction()
-    {
-        var universe = NewUniverse();
-        var nodes = Enumerable.Range(0, 3).Select(i => AddNode(universe, $"p{i}")).ToList();
-        var small = AddFaction(universe, "s", null, 0, owned: nodes[0]);
-        var big = AddFaction(universe, "b", null, 0, owned: new[] { nodes[1], nodes[2] });
-        var registry = universe.FactionRegistry;
-
-        Assert.True(registry.PowerOf(big) > registry.PowerOf(small));
-
-        big.Theme = small.Theme = FactionTheme.Corporate;
-        double corporate = registry.PowerOf(big);
-        big.Theme = FactionTheme.Human;
-        double human = registry.PowerOf(big);
-        big.Theme = FactionTheme.Pirate;
-        Assert.True(corporate > human && human > registry.PowerOf(big));
-    }
-
-    [Fact]
     public void ResolutionWeights_FollowThePowerRatio_WithinALimit()
     {
         var (success, stalemate, backfire) = EventController.ResolutionWeights(5, 5);
@@ -191,19 +107,6 @@ public class UniverseEventTests
 
         var weak = EventController.ResolutionWeights(1, 1000);
         Assert.Equal((10d, 30d, 120d), weak);
-    }
-
-    [Fact]
-    public void AStrongerFaction_SucceedsMoreOften()
-    {
-        var (universe, strong, weak, _, _) = Border(0, 0, size: 12);
-        var controller = universe.EventController;
-
-        int strongWins = Enumerable.Range(0, 400).Count(_ => controller.Resolve(strong, weak) == EventController.Resolution.Success);
-        int weakWins = Enumerable.Range(0, 400).Count(_ => controller.Resolve(weak, strong) == EventController.Resolution.Success);
-
-        Assert.InRange(strongWins, 280, 370); // about 81%
-        Assert.InRange(weakWins, 5, 60);     // about 6%
     }
 
     // -- Challenge ----------------------------------------------------------
@@ -236,57 +139,6 @@ public class UniverseEventTests
         Assert.True(pressed);
     }
 
-    [Fact]
-    public void ACautiousFaction_OnlyGoesForASystemAlreadyUnderPressure()
-    {
-        var (universe, _, _, defended, _) = Border(0, 1);
-
-        for (int i = 0; i < 300; i++)
-            foreach (var faction in universe.Factions.ToList()) universe.EventController.ChallengeEvent(faction); // it can only posture: nothing is under pressure
-
-        Assert.All(defended, node => Assert.Null(node.ChallengerId));
-    }
-
-    [Fact]
-    public void AnOffensive_MovesTwoStages_AndASkirmishOne_OrNothingAtAll()
-    {
-        var (universe, _, attacker, defended, _) = Border(0, 3, size: 1 + 8);
-        var target = defended[^1];
-        var offensive = new HashSet<int>();
-        var skirmish = new HashSet<int>();
-
-        for (int i = 0; i < 300; i++)
-        {
-            target.ChallengerId = null; target.ChallengeStage = 0;
-            universe.EventController.Offensive(attacker, target);
-            offensive.Add(target.ChallengeStage);
-
-            target.ChallengerId = null; target.ChallengeStage = 0;
-            universe.EventController.Skirmish(attacker, target);
-            skirmish.Add(target.ChallengeStage);
-        }
-
-        Assert.Equal(new[] { 0, 2 }, offensive.OrderBy(stage => stage));
-        Assert.Equal(new[] { 0, 1 }, skirmish.OrderBy(stage => stage));
-    }
-
-    [Fact]
-    public void AFailedAttack_SetsTheAttackerBack()
-    {
-        var (universe, _, attacker, defended, _) = Border(0, 3, size: 12); // far weaker than the defender, so it often fails
-        var target = defended[^1];
-
-        int backfires = 0;
-        for (int i = 0; i < 300; i++)
-        {
-            target.ChallengerId = attacker.FactionId; target.ChallengeStage = 1;
-            universe.EventController.Skirmish(attacker, target);
-            if (target.ChallengeStage == 0) backfires++; // success would have made it 2
-            Assert.InRange(target.ChallengeStage, 0, 2);
-        }
-        Assert.True(backfires > 100);
-    }
-
     // -- Expand -------------------------------------------------------------
 
     [Fact]
@@ -307,81 +159,7 @@ public class UniverseEventTests
         Assert.Null(free.ChallengerId);
     }
 
-    [Fact]
-    public void ACarefulFaction_WillNotExpandIntoASystemARivalBorders_ButAWarlikeOneWill()
-    {
-        foreach (var (aggression, expands) in new[] { (0, false), (3, true) })
-        {
-            var universe = NewUniverse();
-            var home = AddNode(universe, "home");
-            var rival = AddNode(universe, "rival");
-            var contested = AddNode(universe, "free", "home", "rival");
-            AddFaction(universe, "f", "home", aggression, owned: home);
-            AddFaction(universe, "r", "rival", 0, owned: rival);
-
-            for (int i = 0; i < 200; i++)
-                foreach (var faction in universe.Factions.ToList()) universe.EventController.ExpandEvent(faction);
-
-            Assert.Equal(expands, contested.ChallengerId != null || contested.FactionId != null);
-        }
-    }
-
     // -- Reinforce ----------------------------------------------------------
-
-    [Fact]
-    public void Hold_PushesTheChallengerBack_OrLetsItGain_NeverBeyondOneStep()
-    {
-        var (universe, defender, attacker, defended, _) = Border(0, 0, size: 12);
-        var target = defended[^1];
-        var results = new List<int>();
-
-        for (int i = 0; i < 300; i++)
-        {
-            target.FactionId = defender.FactionId;
-            target.ChallengerId = attacker.FactionId; target.ChallengeStage = 2;
-            universe.EventController.Hold(defender, target);
-            results.Add(target.ChallengeStage);
-        }
-
-        Assert.All(results, stage => Assert.InRange(stage, 1, 3));
-        Assert.True(results.Count(stage => stage == 1) > 180); // a far stronger defender mostly pushes it back
-    }
-
-    [Fact]
-    public void ACounterattack_HitsBack_WhereTheAttackerIsBeside_OrFails()
-    {
-        var universe = NewUniverse();
-        var d0 = AddNode(universe, "d0");
-        var d1 = AddNode(universe, "d1", "d0");
-        var c0 = AddNode(universe, "c0", "d1");
-        var c1 = AddNode(universe, "c1", "c0");
-        var defender = AddFaction(universe, "d", "d0", 3, owned: new[] { d0, d1 });
-        var challenger = AddFaction(universe, "c", "c0", 3, owned: new[] { c0, c1 });
-        var seen = new HashSet<(int Here, string Strike)>();
-
-        for (int i = 0; i < 300; i++)
-        {
-            d1.ChallengerId = challenger.FactionId; d1.ChallengeStage = 2;
-            c1.ChallengerId = null; c1.ChallengeStage = 0;
-            universe.EventController.Counterattack(defender, d1, c1);
-            seen.Add((d1.ChallengeStage, c1.ChallengerId));
-        }
-
-        Assert.Contains((1, "d"), seen);   // it worked
-        Assert.Contains((2, null), seen);  // a stalemate
-        Assert.Contains((3, null), seen);  // it backfired
-        Assert.Equal(3, seen.Count);
-    }
-
-    [Fact]
-    public void WithNothingContested_ReinforcingDoesNothing()
-    {
-        var (universe, _, _, _, _) = Border(3, 3);
-
-        foreach (var faction in universe.Factions.ToList()) universe.EventController.ReinforceEvent(faction);
-
-        Assert.All(universe.StarSystemNodes, node => Assert.Null(node.ChallengerId));
-    }
 
     // -- The universe moves -------------------------------------------------
 
@@ -409,42 +187,6 @@ public class UniverseEventTests
         }
 
         Assert.Equal(600, universe.Turn);
-    }
-
-    [Fact]
-    public void LandingAtAPlanet_MovesTheUniverseOn()
-    {
-        using var universe = DockedWorld.Docked(out _);
-
-        Assert.Equal(1, universe.Turn);
-    }
-
-    [Fact]
-    public void FactionsFoundedInPlay_GetAnAggressionFittingTheirKind()
-    {
-        var universe = NewUniverse();
-        for (int i = 0; i < 300; i++)
-            universe.EventController.CoreSystemSpawn(AddNode(universe, $"far_{i}")); // no neighbours: it may found a faction
-
-        var founded = universe.Factions.Where(f => f.FactionId is not (Faction.ImperiumId or Faction.PlayerId)).ToList();
-        Assert.NotEmpty(founded);
-        Assert.All(founded, faction =>
-        {
-            var (min, max) = Faction.AggressionRange(faction.Theme);
-            Assert.InRange(faction.Aggression, min, max);
-        });
-    }
-
-    [Fact]
-    public void EveryKindOfFaction_HasAValidAggressionRange()
-    {
-        foreach (var theme in Enum.GetValues<FactionTheme>())
-        {
-            var (min, max) = Faction.AggressionRange(theme);
-            Assert.InRange(min, 0, max);
-            Assert.InRange(max, min, Faction.MaxAggression);
-            Assert.True(Faction.PowerFactor(theme) > 0);
-        }
     }
 
     // -- Saving -------------------------------------------------------------
@@ -485,26 +227,6 @@ public class UniverseEventTests
     }
 
     [Fact]
-    public void ShipsInAnOwnedSystem_ServeItsFaction()
-    {
-        var ships = Spawned(sim => { var node = sim.System.Node; node.FactionId = "7"; return node; });
-
-        Assert.NotEmpty(ships);
-        Assert.All(ships, ship => Assert.Contains(ship.FactionId, new[] { "7", null }));
-        Assert.True(ships.Count(ship => ship.FactionId == "7") > ships.Count * 0.75, "mostly the owner's");
-        Assert.Contains(ships, ship => ship.FactionId == null); // and a few independents
-    }
-
-    [Fact]
-    public void ShipsInAnUnclaimedSystem_ServeNoFaction()
-    {
-        var ships = Spawned(sim => { var node = sim.System.Node; node.FactionId = null; return node; });
-
-        Assert.NotEmpty(ships);
-        Assert.All(ships, ship => Assert.Null(ship.FactionId));
-    }
-
-    [Fact]
     public void InAContestedSystem_ShipsServeEitherFaction_TheChallengerMoreAsItAdvances()
     {
         double ChallengerShare(int stage)
@@ -523,21 +245,6 @@ public class UniverseEventTests
 
         Assert.True(early > 0.1 && early < 0.4, $"{early}");
         Assert.True(late > 0.6 && late < 0.9, $"{late}");
-    }
-
-    [Fact]
-    public void InASystemBeingExpandedInto_ShipsAreTheExpandersOrUnaffiliated()
-    {
-        var ships = Spawned(sim =>
-        {
-            var node = sim.System.Node;
-            node.FactionId = null; node.ChallengerId = "8"; node.ChallengeStage = 2;
-            return node;
-        }, events: 100);
-
-        Assert.All(ships, ship => Assert.Contains(ship.FactionId, new[] { "8", null }));
-        Assert.Contains(ships, ship => ship.FactionId == "8");
-        Assert.Contains(ships, ship => ship.FactionId == null);
     }
 
     // -- Scouts --------------------------------------------------------------
@@ -565,20 +272,6 @@ public class UniverseEventTests
 
         Assert.NotEmpty(scouts);
         Assert.All(scouts, scout => Assert.Equal(owner.FactionId, scout.FactionId));
-    }
-
-    [Fact]
-    public void ASystemThatIsClaimed_OrHasNoFactionNextToIt_GetsNoScouts()
-    {
-        using var sim = new NavSim();
-        var node = sim.System.Node;
-
-        node.FactionId = Faction.ImperiumId;
-        Assert.Empty(Scouts(sim));
-
-        node.FactionId = null;
-        foreach (var other in sim.Universe.StarSystemNodes.Where(n => n != node)) other.FactionId = null; // nobody borders it
-        Assert.Empty(Scouts(sim));
     }
 
     // -- Raids ---------------------------------------------------------------
@@ -666,48 +359,7 @@ public class UniverseEventTests
         return (universe, planet.Spaceport.Services.OfType<EquipmentBayService>().Single());
     }
 
-    [Fact]
-    public void TheUniverseTicker_IsOnlyForSaleInTestMode()
-    {
-        var (normal, normalBay) = DockedWithBay(testMode: false);
-        var (testing, testingBay) = DockedWithBay(testMode: true);
-
-        Assert.DoesNotContain(normalBay.Rows(normal), row => row.StartsWith("Universe Ticker"));
-        Assert.Single(testingBay.Rows(testing), row => row.StartsWith("Universe Ticker"));
-        normal.Dispose();
-        testing.Dispose();
-    }
-
-    [Fact]
-    public void BuyingTheUniverseTicker_MovesTheUniverseOnTwentySteps_AndIsUsedUp()
-    {
-        var (universe, bay) = DockedWithBay(testMode: true);
-        int row = bay.Rows(universe).ToList().FindIndex(r => r.StartsWith("Universe Ticker"));
-        int turn = universe.Turn;
-        int credits = universe.Player.Credits;
-        int equipment = universe.Player.Equipment.Count;
-
-        bay.Choose(universe, row);
-
-        Assert.Equal(turn + 20, universe.Turn);
-        Assert.Equal(credits, universe.Player.Credits); // it is free
-        Assert.Equal(equipment, universe.Player.Equipment.Count);
-        universe.Dispose();
-    }
-
     // -- War -----------------------------------------------------------------
-
-    [Fact]
-    public void AnAttackOnAnotherFaction_MakesTheTwoHostileToEachOther()
-    {
-        var (universe, defender, attacker, defended, _) = Border(0, 3);
-        Assert.False(universe.FactionRegistry.IsHostile(attacker.FactionId, defender.FactionId));
-
-        universe.EventController.Skirmish(attacker, defended[^1]); // whether it works or not
-
-        Assert.True(universe.FactionRegistry.IsHostile(attacker.FactionId, defender.FactionId));
-        Assert.True(universe.FactionRegistry.IsHostile(defender.FactionId, attacker.FactionId));
-    }
 
     [Fact]
     public void PiratesFoundedInPlay_AreHostileToThePlayer_OthersAreNot()

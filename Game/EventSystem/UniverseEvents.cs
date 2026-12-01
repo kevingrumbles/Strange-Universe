@@ -77,8 +77,10 @@ public partial class EventController
     private List<StarSystemNode> Beyond(List<StarSystemNode> systems) =>
         systems.SelectMany(node => node.SystemConnectionIds).Distinct().Select(NodeOf).Where(node => node != null && !systems.Contains(node)).ToList();
 
+    /// <summary>Logs a universe event, and shows it on the HUD when <paramref name="node"/>, where it happens, has been discovered.</summary>
     private void Announce(StarSystemNode node, string message)
     {
+        _universe.Log(message);
         if (node.Discovered)
             _universe.Post(message);
     }
@@ -112,7 +114,10 @@ public partial class EventController
         Announce(node, previousOwner == null ? $"{taker.Name} has settled {node.Name}." : $"{taker.Name} has taken {node.Name} from {previousOwner.Name}.");
         SettleFactionHome(taker);
         if (previousOwner != null && Registry.SystemsOf(previousOwner).Count == 0)
+        {
+            _universe.Log($"{previousOwner.Name} has fallen.");
             _universe.Post($"{previousOwner.Name} has fallen.");
+        }
     }
 
     /// <summary>Moves <paramref name="faction"/> forward on <paramref name="node"/>, and deals with it if that takes the system.</summary>

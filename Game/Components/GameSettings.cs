@@ -18,6 +18,9 @@ public sealed class GameSettings
     /// </summary>
     public bool PauseNebulaGeneration { get; set; }
 
+    /// <summary>The folder the universe log files go in (see <c>Universe.Log</c>); null for no logging. Set from the launcher.</summary>
+    public string LogDirectory { get; set; }
+
     /// <summary>When true, ships collide with planets (formerly <c>Launcher.PlanetColision</c>).</summary>
     public bool PlanetCollision { get; set; }
 }

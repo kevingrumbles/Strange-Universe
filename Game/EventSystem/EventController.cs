@@ -249,6 +249,7 @@ public partial class EventController
     private void Claim(Faction faction, StarSystemNode node)
     {
         _universe.FactionRegistry.Claim(faction, node.SystemId);
+        _universe.Log($"{node.Name} has joined {faction.Name}.");
         SettleFactionHome(faction);
     }
 
@@ -268,6 +269,7 @@ public partial class EventController
         };
         _universe.FactionRegistry.AddFaction(faction);
         _universe.FactionRegistry.Claim(faction, node.SystemId);
+        _universe.Log($"{faction.Name} has been founded at {node.Name}.");
     }
 
     /// <summary>

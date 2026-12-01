@@ -102,6 +102,7 @@ namespace Strange_Universe
         {
             _settings.TestMode = TestMode;
             _settings.PauseNebulaGeneration = PauseNebulaGeneration;
+            _settings.LogDirectory = System.IO.Path.Combine(System.AppContext.BaseDirectory, "Data", "Logs");
             _screens.Switch(new PlayingScreen(_ctx, _projectileRenderer, universe));
         }
 

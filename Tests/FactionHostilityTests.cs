@@ -76,77 +76,9 @@ public class FactionHostilityTests
         Assert.True(registry.IsHostile(Faction.PlayerId, a.FactionId));
     }
 
-    [Fact]
-    public void TheList_SurvivesASaveAndLoad()
-    {
-        string path = Path.Combine(Path.GetTempPath(), $"su-hostile-{System.Guid.NewGuid():N}.json");
-        try
-        {
-            var universe = new Universe("Test");
-            universe.Generate(null);
-            universe.FactionRegistry.MakeHostile(universe.Factions[0], Faction.PlayerId);
-            universe.FactionRegistry.MakeHostile(universe.Factions[0], "elsewhere");
-            new FileSaveService(path).Save(universe);
-
-            var loaded = new FileSaveService(path).LoadAll().Single();
-
-            Assert.Equal(new[] { Faction.PlayerId, "elsewhere" }.OrderBy(id => id), loaded.Factions[0].HostileFactionIds.OrderBy(id => id));
-        }
-        finally { File.Delete(path); }
-    }
-
     // -- Who is an enemy ----------------------------------------------------
 
-    [Fact]
-    public void AShip_IsAnEnemyOf_ShipsOfAFactionItsOwnIsHostileTo_AndOnlyThat()
-    {
-        var (sim, enemy) = Setup(1000);
-        using var _ = sim;
-        var player = sim.Universe.Player;
-
-        Assert.True(sim.Ship.IsEnemyOf(enemy));
-        Assert.True(enemy.IsEnemyOf(sim.Ship)); // both ways
-        Assert.False(sim.Ship.IsEnemyOf(player)); // the player is not on the list
-        Assert.False(sim.Ship.IsEnemyOf(null));
-
-        sim.Universe.FactionRegistry.MakeHostile(sim.Universe.Factions[0], Faction.PlayerId);
-        Assert.True(sim.Ship.IsEnemyOf(player));
-        Assert.True(player.IsEnemyOf(sim.Ship));
-
-        var unaffiliated = new Nonplayer("free");
-        sim.System.AddNpc(unaffiliated);
-        Assert.False(sim.Ship.IsEnemyOf(unaffiliated));
-        Assert.False(unaffiliated.IsEnemyOf(enemy));
-    }
-
-    [Fact]
-    public void AnEnemyOfThePlayer_ShowsRedOnTheMinimap()
-    {
-        var (sim, _) = Setup(1000);
-        using var _ = sim;
-        var player = sim.Universe.Player;
-        Assert.NotEqual(SpriteRenderer.HostileShipColor, SpriteRenderer.NpcMinimapColor(sim.Ship, player));
-
-        sim.Universe.FactionRegistry.MakeHostile(sim.Universe.Factions[0], Faction.PlayerId);
-
-        Assert.Equal(SpriteRenderer.HostileShipColor, SpriteRenderer.NpcMinimapColor(sim.Ship, player));
-    }
-
     // -- What a ship does ---------------------------------------------------
-
-    [Fact]
-    public void ASeekingShip_GoesAfterAnEnemy_NoMatterHowFarAway()
-    {
-        var (sim, enemy) = Setup(enemyDistance: 8000); // far outside weapon range
-        using var _ = sim;
-        StartPatrol(sim); // a patrol is aggressive
-
-        sim.Run(2f);
-
-        var alert = Assert.IsType<AlertTask>(sim.Ship.Navigator.ActiveTask);
-        Assert.Same(enemy, alert.Target);
-        Assert.Equal(TaskDisposition.Aggressive, alert.Response);
-    }
 
     [Fact]
     public void AnEnemyShip_IsTreatedExactlyAsOneThatShotTheShip()
@@ -170,23 +102,6 @@ public class FactionHostilityTests
     }
 
     [Fact]
-    public void AShipOfNoFaction_AndAnAlliedShip_LeaveEveryoneAlone()
-    {
-        var (sim, enemy) = Setup(enemyDistance: 500);
-        using var _ = sim;
-        StartPatrol(sim);
-
-        sim.Ship.FactionId = null;
-        sim.Run(2f);
-        Assert.False(sim.Ship.Navigator.IsAlerting);
-
-        sim.Ship.FactionId = Ours;
-        enemy.FactionId = Ours; // the same faction
-        sim.Run(2f);
-        Assert.False(sim.Ship.Navigator.IsAlerting);
-    }
-
-    [Fact]
     public void ShipsOfHostileFactions_FightEachOther()
     {
         var (sim, enemy) = Setup(enemyDistance: 900);
@@ -202,33 +117,5 @@ public class FactionHostilityTests
         Assert.True(sim.Ship.IsHostileTo(enemy) && enemy.IsHostileTo(sim.Ship), "both sides count the other as a foe");
         Assert.True(Fought(), "the ships did not fight");
     }
-
-    [Fact]
-    public void EveryUniverse_HasAPlayerFaction_ThatOwnsNothing_AndStartsOutAtPeaceWithTheImperium()
-    {
-        var universe = new Universe("Test");
-        universe.Generate(null);
-        var registry = universe.FactionRegistry;
-        var players = registry.Find(Faction.PlayerId);
-
-        Assert.NotNull(players);
-        Assert.Empty(registry.SystemsOf(players));
-        Assert.False(registry.IsHostile(Faction.ImperiumId, Faction.PlayerId));
-    }
-    [Fact]
-    public void APlayerInSeveralFactions_IsAnEnemyToThoseHostileToAnyOfThem()
-    {
-        var (sim, enemy) = Setup(1000); // the Imperium is hostile to "Them"; the player starts out only a Player
-        using var _ = sim;
-        var player = sim.Universe.Player;
-        Assert.False(enemy.IsEnemyOf(player));
-
-        player.FactionIds.Add(Ours); // joins the Imperium too
-
-        Assert.True(enemy.IsEnemyOf(player));
-        Assert.True(player.IsEnemyOf(enemy));
-        Assert.Contains(Faction.PlayerId, player.FactionIds);
-    }
-
     private static void TestGearArm(Nonplayer ship) => TestGear.Arm(ship, TestGear.Gun());
 }

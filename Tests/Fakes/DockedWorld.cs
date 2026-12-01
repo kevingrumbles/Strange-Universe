@@ -9,10 +9,6 @@ namespace Strange_Universe.Tests.Fakes;
 public static class DockedWorld
 {
     public static readonly InputState PressDock = new() { Dock = true };
-    public static readonly InputState Up = new() { MenuUp = true };
-    public static readonly InputState Down = new() { MenuDown = true };
-    public static readonly InputState Select = new() { MenuSelect = true };
-
     /// <summary>A planet that has a spaceport, or one that has none.</summary>
     public static Planet PlanetWith(bool spaceport) =>
         Enumerable.Range(0, 1000)

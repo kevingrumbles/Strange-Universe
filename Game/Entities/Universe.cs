@@ -5,8 +5,10 @@ using Strange_Universe.Game.Components.ShipComponents;
 using Strange_Universe.Game.NavSystem;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Strange_Universe.Game.EventSystem;
+using Strange_Universe.Game.Helpers;
 using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
@@ -69,6 +71,7 @@ public class Universe : IDisposable
         if (node.Discovered) return;
 
         node.Discovered = true;
+        Log($"Discovered the system {node.Name}.");
         GrowAndSpawn(() => Galaxy.GenerateConnections(node, connectionCount, Seed));
         EnsureFrontier();
     }
@@ -169,6 +172,12 @@ public class Universe : IDisposable
 
     /// <summary>Shows a short message on the HUD (the playing screen listens for <see cref="MessageRequested"/>).</summary>
     public void Post(string message, int durationSeconds = 3) => Events.Publish(new MessageRequested(message, durationSeconds));
+
+    private UniverseLog _log;
+
+    /// <summary>Adds a line to the universe's log file (<see cref="GameSettings.LogDirectory"/>). For universe events and system discoveries, not events inside a system.</summary>
+    public void Log(string message) =>
+        (_log ??= new UniverseLog(Settings.LogDirectory == null ? null : Path.Combine(Settings.LogDirectory, $"universe-{Id}.log"))).Add(Turn, message);
 
     /// <summary>Simulation events (damage, destruction, hits, system entry, messages). Never null.</summary>
     [JsonIgnore]

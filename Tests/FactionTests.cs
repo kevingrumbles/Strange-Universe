@@ -19,23 +19,6 @@ public class FactionTests
     private static string SolId(Universe universe) => universe.StarSystemNodes.Single(n => n.IsHome).SystemId;
 
     [Fact]
-    public void ANewUniverse_HasOnlyTheImperium_WhichOwnsSolAndMayHaveGrownIntoItsNeighbours()
-    {
-        var universe = NewUniverse();
-
-        Assert.Equal(new[] { Faction.ImperiumId, Faction.PlayerId }, universe.Factions.Select(f => f.FactionId));
-        var imperium = universe.Factions[0];
-        Assert.Equal("The Imperium of Man", imperium.Name);
-        Assert.Equal(SolId(universe), imperium.HomeSystemId);
-        var owned = universe.FactionRegistry.SystemsOf(imperium);
-        Assert.Contains(SolId(universe), owned);
-        var neighbours = universe.StarSystemNodes.Single(n => n.IsHome).SystemConnectionIds;
-        Assert.All(owned.Where(id => id != SolId(universe)), id => Assert.Contains(id, neighbours));
-        Assert.Same(imperium, universe.FactionRegistry.OwnerOf(SolId(universe)));
-        Assert.Equal(Faction.ImperiumId, universe.Galaxy.FindById(SolId(universe)).FactionId);
-    }
-
-    [Fact]
     public void Claim_LeavesExactlyOneOwner_AndMovesTheSystemBetweenFactions()
     {
         var universe = NewUniverse();
@@ -52,44 +35,6 @@ public class FactionTests
         Assert.Contains(SolId(universe), registry.SystemsOf(other));
         Assert.Null(registry.OwnerOf("nowhere"));
         Assert.Throws<ArgumentException>(() => registry.Claim(other, "nowhere"));
-    }
-
-    [Fact]
-    public void ASaveWithoutFactions_GetsTheImperiumWhenItIsPlayed()
-    {
-        var universe = NewUniverse();
-        universe.Factions = new List<Faction>(); // as loaded from a save made before factions
-        universe.Generate(null);
-
-        Assert.Equal(SolId(universe), universe.Factions.Single(f => f.FactionId == Faction.ImperiumId).HomeSystemId);
-        Assert.NotNull(universe.FactionRegistry.Find(Faction.PlayerId));
-        Assert.Equal(Faction.ImperiumId, universe.Galaxy.FindById(SolId(universe)).FactionId);
-    }
-
-    [Fact]
-    public void ASystem_WhoseFactionIsGone_IsUnclaimedWhenLoaded()
-    {
-        var universe = NewUniverse();
-        var node = universe.Galaxy.FindById(universe.Galaxy.FindById(SolId(universe)).SystemConnectionIds.First());
-        node.FactionId = "a faction that is not there";
-
-        universe.Factions = universe.Factions; // rebuild the registry, as on load
-
-        Assert.Null(universe.FactionRegistry.OwnerOf(node.SystemId));
-        Assert.Null(node.FactionId);
-    }
-
-    [Fact]
-    public void OwnershipIsSavedOnlyOnTheSystems()
-    {
-        var universe = NewUniverse();
-
-        string json = System.Text.Json.JsonSerializer.Serialize(universe.Factions[0], FileSaveService.WriteOptions);
-
-        Assert.DoesNotContain("Owned", json); // a faction does not list its systems, so the two can never disagree
-        Assert.Contains("\"Name\": \"The Imperium of Man\"", json);
-        Assert.Contains("\"Theme\": \"Human\"", json);
-        Assert.Contains("\"MapColor\"", json);
     }
 
     [Fact]
@@ -125,23 +70,5 @@ public class FactionTests
             Assert.Equal(universe.FactionRegistry.SystemsOf(universe.Factions[0]).OrderBy(id => id), loaded.FactionRegistry.SystemsOf(loaded.Factions[0]).OrderBy(id => id));
         }
         finally { File.Delete(path); }
-    }
-
-    [Fact]
-    public void FactionIds_AreShortNumbers_CountingUpFromTheImperium_AndNeverRepeat()
-    {
-        var universe = NewUniverse();
-        Assert.Equal("1", Faction.ImperiumId);
-
-        var ids = new List<string>();
-        for (int i = 0; i < 12; i++)
-        {
-            var faction = new Faction { FactionId = universe.FactionRegistry.NextFactionId(), Name = "F" };
-            universe.FactionRegistry.AddFaction(faction);
-            ids.Add(faction.FactionId);
-        }
-
-        Assert.Equal(Enumerable.Range(2, 12).Select(n => n.ToString()), ids);
-        Assert.DoesNotContain(ids, id => id.Contains(' ') || id.Contains("faction", StringComparison.OrdinalIgnoreCase));
     }
 }

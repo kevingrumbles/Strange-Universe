@@ -19,8 +19,6 @@ public sealed class NavSim : IDisposable
     public StarSystem System { get; }
     public Nonplayer Ship { get; }
 
-    /// <summary>Where the ship's spawn task put it.</summary>
-    public Vector2 SpawnPosition { get; }
 
     /// <summary>The ship's top speed, from its ship stats. Tests must derive speeds and time limits from this, not hard-code them.</summary>
     public float MaxSpeed => Ship.ShipType.Flight.MaxSpeed;
@@ -45,7 +43,6 @@ public sealed class NavSim : IDisposable
         System.AddNpc(Ship);
         // Let the spawn task finish, then park the ship where the test wants it.
         for (int i = 0; i < 3; i++) Ship.Navigator.Update(Dt);
-        SpawnPosition = Ship.Position;
     }
 
     public NavSim Place(Vector2 position, Vector2? velocity = null)

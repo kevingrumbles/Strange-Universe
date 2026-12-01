@@ -50,8 +50,6 @@ namespace Strange_Universe.Game.NavSystem
 
         public override bool AllowsOverspeed => _stage.AllowsOverspeed;
 
-        public string TargetSystemId => _targetSystemId;
-
         /// <summary>The phase the jump is in, taken from its current stage. After the jump ends it stays at the last one.</summary>
         public Phase CurrentPhase => _stage switch
         {

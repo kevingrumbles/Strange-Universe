@@ -13,7 +13,6 @@ namespace Strange_Universe.Game.Entities;
 public class GalaxyGraph
 {
     private readonly Dictionary<string, StarSystemNode> _byId = new();
-    private readonly Dictionary<Vector2, StarSystemNode> _byPosition = new();
     private int _indexedCount;
 
     public GalaxyGraph(List<StarSystemNode> nodes)
@@ -29,12 +28,6 @@ public class GalaxyGraph
         if (systemId == null) return null;
         EnsureIndexed();
         return _byId.TryGetValue(systemId, out var node) ? node : null;
-    }
-
-    public StarSystemNode FindByPosition(Vector2 position)
-    {
-        EnsureIndexed();
-        return _byPosition.TryGetValue(position, out var node) ? node : null;
     }
 
     /// <summary>
@@ -90,7 +83,6 @@ public class GalaxyGraph
         if (_indexedCount > Nodes.Count)
         {
             _byId.Clear();
-            _byPosition.Clear();
             _indexedCount = 0;
         }
 
@@ -99,7 +91,6 @@ public class GalaxyGraph
             var n = Nodes[_indexedCount];
             // First occurrence wins, matching the previous FirstOrDefault scans.
             if (n.SystemId != null) _byId.TryAdd(n.SystemId, n);
-            _byPosition.TryAdd(n.GalaxyPosition, n);
         }
     }
 
@@ -151,8 +142,6 @@ public class GalaxyGraph
     /// The systems on the edge of the map: in each row of systems the one furthest left and the one furthest right, and in each column the highest and
     /// the lowest. (Positions are not on a grid, so a row or column is a band <see cref="EdgeCell"/> wide.)
     /// </summary>
-    public List<StarSystemNode> EdgeSystems() => EdgeOf(Nodes);
-
     private static List<StarSystemNode> EdgeOf(IReadOnlyCollection<StarSystemNode> nodes)
     {
         var edge = new HashSet<StarSystemNode>();
